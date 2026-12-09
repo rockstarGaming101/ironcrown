@@ -1,0 +1,188 @@
+package com.example.model
+
+enum class BattleType(val label: String) {
+    FIELD_BATTLE("Open Field Battle"),
+    SIEGE_ASSAULT("Siege Assault"),
+    BANDIT_AMBUSH("Raider Skirmish"),
+    TOURNAMENT("Grand Arena Tournament")
+}
+
+enum class TournamentLoadout(val label: String, val weaponName: String, val isRanged: Boolean, val hasShield: Boolean) {
+    SWORD_AND_SHIELD("Knightly Sword & Shield", "Practice Arming Sword", false, true),
+    DANE_GREATAXE("Northern Two-Handed Axe", "Blunted Dane Axe", false, false),
+    WARBOW_SKIRMISH("Highland Yew Bow", "Tournament Warbow", true, false)
+}
+
+data class TournamentSession(
+    val townId: String,
+    val townName: String,
+    val round: Int = 1,
+    val maxRounds: Int = 3,
+    val currentBet: Int = 0,
+    val totalBetProfit: Int = 0,
+    val loadout: TournamentLoadout = TournamentLoadout.SWORD_AND_SHIELD,
+    val prizeItemId: String = "ar_noble_plate",
+    val prizeGold: Int = 1200,
+    val prizeFame: Int = 24,
+    val awaitingRoundStart: Boolean = true,
+    val eliminated: Boolean = false,
+    val champion: Boolean = false,
+    val roundSummary: String? = null
+) {
+    val roundTitle: String
+        get() = when (round) {
+            1 -> "Round 1 — 4-Team Grand Melee"
+            2 -> "Round 2 — Semifinal 2v2 Duel"
+            else -> "Round 3 — Championship 1v1 Final"
+        }
+
+    val betOddsMultiplier: Float
+        get() = when (round) {
+            1 -> 1.6f
+            2 -> 1.9f
+            else -> 2.3f
+        }
+}
+
+enum class FormationOrder(val label: String, val code: String) {
+    CHARGE("Charge", "F1"),
+    FOLLOW_ME("Follow Me", "F2"),
+    HOLD_POSITION("Hold Ground", "F3"),
+    SHIELD_WALL("Shield Wall", "F4"),
+    SKIRMISH("Skirmish", "F5")
+}
+
+enum class FormationSelection(val label: String) {
+    ALL("All Troops"),
+    INFANTRY("Infantry"),
+    ARCHERS("Archers"),
+    CAVALRY("Cavalry"),
+    HORSE_ARCHERS("Horse Archers")
+}
+
+data class BattleUnit(
+    val id: String,
+    val troopId: String,
+    val name: String,
+    val isPlayerTeam: Boolean,
+    val isHero: Boolean = false,
+    val isCompanion: Boolean = false,
+    val formation: TroopFormation,
+    val tier: Int,
+    val x: Float,
+    val y: Float,
+    val vx: Float = 0f,
+    val vy: Float = 0f,
+    val facingAngle: Float = 0f,
+    val hp: Float,
+    val maxHp: Float,
+    val attack: Float,
+    val armor: Float,
+    val baseSpeed: Float,
+    val attackRange: Float,
+    val isRanged: Boolean,
+    val isMounted: Boolean,
+    val hasShield: Boolean,
+    val isBlocking: Boolean = false,
+    val attackCooldown: Float = 0f,
+    val swingAnimTimer: Float = 0f,
+    val hitFlashTimer: Float = 0f,
+    val colorHex: Long,
+    val alive: Boolean = true
+)
+
+data class BattleProjectile(
+    val id: String,
+    val isPlayerTeam: Boolean,
+    val x: Float,
+    val y: Float,
+    val vx: Float,
+    val vy: Float,
+    val damage: Float,
+    val lifeRemaining: Float
+)
+
+data class BattleObstacle(
+    val x: Float,
+    val y: Float,
+    val radius: Float,
+    val kind: ObstacleKind
+)
+
+enum class ObstacleKind {
+    TREE, ROCK, CASTLE_WALL, GATE_BROKEN, GATE_INTACT
+}
+
+data class SiegeGateState(
+    val x: Float,
+    val y: Float,
+    val width: Float,
+    val hp: Float,
+    val maxHp: Float
+) {
+    val isBreached: Boolean get() = hp <= 0f
+}
+
+data class BattleBriefing(
+    val battleType: BattleType,
+    val enemyName: String,
+    val enemyPartyId: String?,
+    val settlementId: String?,
+    val enemyFactionId: String?,
+    val enemyTroops: List<PartyTroopStack>,
+    val enemyTotalPower: Int,
+    val playerTotalPower: Int,
+    val canRetreat: Boolean = true
+)
+
+data class BattleResult(
+    val victory: Boolean,
+    val battleType: BattleType,
+    val enemyName: String,
+    val enemyPartyId: String?,
+    val settlementId: String?,
+    val enemyFactionId: String?,
+    val allyKills: Int,
+    val playerLossesKilled: Map<String, Int>,
+    val playerLossesWounded: Map<String, Int>,
+    val enemyCapturedPrisoners: List<PrisonerStack>,
+    val lootGold: Int,
+    val lootGoods: Map<String, Int>,
+    val renownGained: Int,
+    val influenceGained: Int,
+    val heroXpGained: Int,
+    val troopXpGained: Int
+)
+
+data class BattleState(
+    val battleType: BattleType,
+    val enemyName: String,
+    val enemyPartyId: String?,
+    val settlementId: String?,
+    val enemyFactionId: String?,
+    val arenaWidth: Float = 1600f,
+    val arenaHeight: Float = 1000f,
+    val units: List<BattleUnit>,
+    val projectiles: List<BattleProjectile> = emptyList(),
+    val obstacles: List<BattleObstacle> = emptyList(),
+    val siegeGate: SiegeGateState? = null,
+    val orders: Map<TroopFormation, FormationOrder> = TroopFormation.entries.associateWith { FormationOrder.HOLD_POSITION },
+    val holdPoints: Map<TroopFormation, Pair<Float, Float>> = emptyMap(),
+    val selectedFormation: FormationSelection = FormationSelection.ALL,
+    val joystickDx: Float = 0f,
+    val joystickDy: Float = 0f,
+    val heroBlocking: Boolean = false,
+    val rallyCooldown: Float = 0f,
+    val rallyActiveTimer: Float = 0f,
+    val battleSpeed: Int = 1,
+    val elapsedSeconds: Float = 0f,
+    val isFinished: Boolean = false,
+    val playerWon: Boolean = false,
+    val killFeed: List<String> = emptyList(),
+    val initialEnemyStacks: List<PartyTroopStack> = emptyList(),
+    val initialPlayerStacks: List<PartyTroopStack> = emptyList()
+) {
+    val playerAliveCount: Int get() = units.count { it.isPlayerTeam && it.alive }
+    val enemyAliveCount: Int get() = units.count { !it.isPlayerTeam && it.alive }
+    val heroUnit: BattleUnit? get() = units.firstOrNull { it.isHero }
+}
