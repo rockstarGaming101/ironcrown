@@ -1,5 +1,6 @@
 package com.example.engine
 
+import com.example.data.CalradiaNavGraph
 import com.example.data.WorldCatalog
 import com.example.model.*
 import kotlin.math.*
@@ -9,7 +10,7 @@ object CampaignEngine {
 
     fun effectiveSkill(state: CampaignState, selector: (CompanionHero) -> Int, base: Int): Int {
         val compBonus = state.clan.companionIds
-            .mapNotNull { id -> WorldCatalog.companions.firstOrNull { it.id == id } }
+            .mapNotNull { id -> WorldCatalog.findCommander(state, id) }
             .sumOf(selector)
         return base + compBonus
     }
@@ -53,7 +54,7 @@ object CampaignEngine {
             (type?.wage ?: 2) * stack.totalCount
         }
         val companionWages = state.clan.companionIds.sumOf { id ->
-            WorldCatalog.companions.firstOrNull { it.id == id }?.dailyWage ?: 0
+            WorldCatalog.findCommander(state, id)?.dailyWage ?: 0
         }
         val garrisonWages = state.settlements.filter { it.ownedByPlayer }.sumOf { settlement ->
             settlement.garrison.sumOf { (WorldCatalog.troops[it.troopId]?.wage ?: 2) * it.totalCount } / 2
@@ -138,7 +139,8 @@ object CampaignEngine {
     data class SimulationStepResult(
         val state: CampaignState,
         val triggeredEncounter: BattleBriefing? = null,
-        val arrivedAtSettlementId: String? = null
+        val arrivedAtSettlementId: String? = null,
+        val arrivedAtPartyId: String? = null
     )
 
     fun stepCampaign(state: CampaignState, deltaSeconds: Float): SimulationStepResult {
@@ -154,14 +156,16 @@ object CampaignEngine {
             crossedDay = true
         }
 
-        // 1. Move player party unless waiting in settlement
+        // 1. Move player party along land road waypoints (never in sea!)
         var px = state.playerX
         var py = state.playerY
         var tx = state.targetX
         var ty = state.targetY
+        var waypoints = state.targetWaypoints
         var targetSettlementId = state.targetSettlementId
         var targetPartyId = state.targetPartyId
         var arrivedSettlementId: String? = null
+        var arrivedPartyId: String? = null
         var encounteredBriefing: BattleBriefing? = null
 
         if (state.waitingInSettlementId == null) {
@@ -170,60 +174,137 @@ object CampaignEngine {
                 if (chased != null) {
                     tx = chased.x
                     ty = chased.y
+                    if (hypot(tx - px, ty - py) > 260f && !CalradiaNavGraph.isSegmentWalkable(px, py, tx, ty)) {
+                        waypoints = CalradiaNavGraph.findLandRoute(px, py, tx, ty)
+                    }
                 } else {
                     targetPartyId = null
+                    waypoints = emptyList()
                 }
             }
 
-            val dx = tx - px
-            val dy = ty - py
+            val curGoal = waypoints.firstOrNull()
+            val gx = curGoal?.x ?: tx
+            val gy = curGoal?.y ?: ty
+            val dx = gx - px
+            val dy = gy - py
             val dist = hypot(dx, dy)
-            val moveDist = calculateMapSpeed(state) * (simHours / 6f)
+            val moveDist = calculateMapSpeed(state) * (simHours / 2.1f)
 
-            if (dist <= moveDist.coerceAtLeast(14f)) {
-                px = tx
-                py = ty
-                if (targetSettlementId != null) {
+            if (dist <= moveDist.coerceAtLeast(6f)) {
+                val (safeX, safeY) = CalradiaNavGraph.clampToNearestLand(gx, gy)
+                px = safeX
+                py = safeY
+                if (waypoints.isNotEmpty()) {
+                    waypoints = waypoints.drop(1)
+                }
+                if (waypoints.isEmpty() && targetSettlementId != null && hypot(tx - px, ty - py) < 28f) {
                     arrivedSettlementId = targetSettlementId
                     targetSettlementId = null
                 }
             } else if (dist > 1f) {
-                px += (dx / dist) * moveDist
-                py += (dy / dist) * moveDist
+                val stepX = (dx / dist) * moveDist
+                val stepY = (dy / dist) * moveDist
+                val (nx, ny) = CalradiaNavGraph.stepLandSafe(px, py, stepX, stepY)
+                px = nx
+                py = ny
             }
         }
 
-        // 2. Move AI World Parties
+        // 2. Move AI World Parties & Player Dispatched Commanders
         val updatedSettlements = state.settlements.toMutableList()
         val logs = state.chronicle.toMutableList()
 
-        val updatedParties = state.worldParties.map { party ->
+        val movedParties = state.worldParties.map { party ->
             if (party.defeatedUntilDay > nextDay || party.totalHealthy <= 0) {
-                if (party.defeatedUntilDay <= nextDay && party.totalHealthy <= 0) {
-                    // Respawn defeated bandits or lords
+                if (party.defeatedUntilDay <= nextDay && party.totalHealthy <= 0 && party.type != WorldPartyType.COMMANDER) {
                     respawnParty(party, updatedSettlements, state.factions)
                 } else {
-                    party
+                    party.copy(clashAnimTicks = 0, clashingWithName = null)
                 }
             } else {
-                moveAndTickWorldParty(party, state.factions, updatedSettlements, px, py, simHours, nextDay)
+                moveAndTickWorldParty(party, state, updatedSettlements, px, py, simHours)
             }
         }.toMutableList()
 
-        // Apply caravan arrivals to town markets
+        // 2B. AI vs AI Faction & Bandit Real-Time Map Clashes!
+        var bonusCommanderFame = 0
+        var bonusCommanderRenown = 0
+        for (i in movedParties.indices) {
+            val a = movedParties[i]
+            if (a.defeatedUntilDay > nextDay || a.totalHealthy <= 0) continue
+            for (j in i + 1 until movedParties.size) {
+                val b = movedParties[j]
+                if (b.defeatedUntilDay > nextDay || b.totalHealthy <= 0) continue
+                if (!arePartiesHostile(state.factions, a, b)) continue
+                val d = hypot(a.x - b.x, a.y - b.y)
+                if (d < 28f) {
+                    val pA = calculatePartyPower(a.troops).toFloat().coerceAtLeast(10f)
+                    val pB = calculatePartyPower(b.troops).toFloat().coerceAtLeast(10f)
+                    val lossA = if (Random.nextFloat() < pB / (pA + pB)) 1 else 0
+                    val lossB = if (Random.nextFloat() < pA / (pA + pB)) 1 else 0
+                    val remA = applyQuickSkirmishCasualties(a.troops, lossA)
+                    val remB = applyQuickSkirmishCasualties(b.troops, lossB)
+                    val aLost = remA.sumOf { it.healthyCount } <= 0
+                    val bLost = remB.sumOf { it.healthyCount } <= 0
+
+                    var nextA = a.copy(
+                        troops = remA,
+                        clashingWithName = b.name,
+                        clashAnimTicks = 8,
+                        defeatedUntilDay = if (aLost) nextDay + 7 else 0
+                    )
+                    var nextB = b.copy(
+                        troops = remB,
+                        clashingWithName = a.name,
+                        clashAnimTicks = 8,
+                        defeatedUntilDay = if (bLost) nextDay + 7 else 0
+                    )
+
+                    if (aLost && !bLost) {
+                        val spoils = (a.gold / 3).coerceIn(60, 420)
+                        nextB = nextB.copy(gold = b.gold + spoils, clashingWithName = null)
+                        if (b.type == WorldPartyType.COMMANDER) {
+                            bonusCommanderFame += 5
+                            bonusCommanderRenown += 4
+                            logs.add(0, CampaignLogEntry(nextDay, "${b.name} defeated ${a.name} (+${spoils}g spoils)!", LogCategory.BATTLE))
+                        } else if (a.type == WorldPartyType.LORD || b.type == WorldPartyType.LORD) {
+                            logs.add(0, CampaignLogEntry(nextDay, "${b.name} routed ${a.name} in Calradia!", LogCategory.WAR))
+                        }
+                    } else if (bLost && !aLost) {
+                        val spoils = (b.gold / 3).coerceIn(60, 420)
+                        nextA = nextA.copy(gold = a.gold + spoils, clashingWithName = null)
+                        if (a.type == WorldPartyType.COMMANDER) {
+                            bonusCommanderFame += 5
+                            bonusCommanderRenown += 4
+                            logs.add(0, CampaignLogEntry(nextDay, "${a.name} defeated ${b.name} (+${spoils}g spoils)!", LogCategory.BATTLE))
+                        } else if (a.type == WorldPartyType.LORD || b.type == WorldPartyType.LORD) {
+                            logs.add(0, CampaignLogEntry(nextDay, "${a.name} routed ${b.name} in Calradia!", LogCategory.WAR))
+                        }
+                    }
+                    movedParties[i] = nextA
+                    movedParties[j] = nextB
+                    break
+                }
+            }
+        }
+        val updatedParties = movedParties
+
+        // Apply caravan arrivals to town markets (via land routes!)
         updatedParties.forEachIndexed { idx, p ->
             if (p.type == WorldPartyType.CARAVAN && p.targetSettlementId != null) {
                 val destIdx = updatedSettlements.indexOfFirst { it.id == p.targetSettlementId }
                 if (destIdx >= 0) {
                     val dest = updatedSettlements[destIdx]
-                    if (hypot(p.x - dest.x, p.y - dest.y) < 18f) {
+                    if (hypot(p.x - dest.x, p.y - dest.y) < 22f) {
                         updatedSettlements[destIdx] = EconomyEngine.applyCaravanArrival(dest)
                         val towns = updatedSettlements.filter { it.type == SettlementType.TOWN }
                         val nextTown = towns.filter { it.id != dest.id }.randomOrNull() ?: dest
                         updatedParties[idx] = p.copy(
                             targetX = nextTown.x,
                             targetY = nextTown.y,
-                            targetSettlementId = nextTown.id
+                            targetSettlementId = nextTown.id,
+                            routeWaypoints = CalradiaNavGraph.findLandRoute(p.x, p.y, nextTown.x, nextTown.y)
                         )
                     }
                 }
@@ -233,34 +314,43 @@ object CampaignEngine {
         // 3. Check if player encounters target party or hostile bandit nearby
         if (state.waitingInSettlementId == null && arrivedSettlementId == null) {
             val engagedParty = updatedParties.firstOrNull { p ->
-                p.defeatedUntilDay <= nextDay && p.totalHealthy > 0 &&
+                p.type != WorldPartyType.COMMANDER &&
+                    p.defeatedUntilDay <= nextDay && p.totalHealthy > 0 &&
                     (p.id == targetPartyId || (isHostileToFaction(state, p.factionId) && hypot(p.x - px, p.y - py) < 26f)) &&
-                    hypot(p.x - px, p.y - py) < 30f
+                    hypot(p.x - px, p.y - py) < 34f
             }
-            if (engagedParty != null && (engagedParty.id == targetPartyId || engagedParty.totalHealthy <= totalHealthySize(state.playerTroops) * 2 + 8)) {
-                encounteredBriefing = BattleBriefing(
-                    battleType = if (engagedParty.type == WorldPartyType.BANDIT) BattleType.BANDIT_AMBUSH else BattleType.FIELD_BATTLE,
-                    enemyName = engagedParty.name,
-                    enemyPartyId = engagedParty.id,
-                    settlementId = null,
-                    enemyFactionId = engagedParty.factionId,
-                    enemyTroops = engagedParty.troops,
-                    enemyTotalPower = calculatePartyPower(engagedParty.troops),
-                    playerTotalPower = calculatePartyPower(state.playerTroops) + calculateHeroPower(state.hero)
-                )
+            if (engagedParty != null) {
+                val hostile = isHostileToFaction(state, engagedParty.factionId)
+                if (hostile && (engagedParty.id == targetPartyId || engagedParty.totalHealthy <= totalHealthySize(state.playerTroops) * 2 + 8)) {
+                    encounteredBriefing = BattleBriefing(
+                        battleType = if (engagedParty.type == WorldPartyType.BANDIT) BattleType.BANDIT_AMBUSH else BattleType.FIELD_BATTLE,
+                        enemyName = engagedParty.name,
+                        enemyPartyId = engagedParty.id,
+                        settlementId = null,
+                        enemyFactionId = engagedParty.factionId,
+                        enemyTroops = engagedParty.troops,
+                        enemyTotalPower = calculatePartyPower(engagedParty.troops),
+                        playerTotalPower = calculatePartyPower(state.playerTroops) + calculateHeroPower(state.hero)
+                    )
+                } else if (!hostile && engagedParty.id == targetPartyId) {
+                    arrivedPartyId = engagedParty.id
+                }
             }
         }
 
         var intermediateState = state.copy(
             day = nextDay,
             hourOfDay = nextHour,
-            isPaused = if (encounteredBriefing != null || arrivedSettlementId != null) true else state.isPaused,
+            isPaused = if (encounteredBriefing != null || arrivedSettlementId != null || arrivedPartyId != null) true else state.isPaused,
             playerX = px.coerceIn(40f, WorldCatalog.MAP_WIDTH - 40f),
             playerY = py.coerceIn(40f, WorldCatalog.MAP_HEIGHT - 40f),
             targetX = tx,
             targetY = ty,
+            targetWaypoints = waypoints,
             targetSettlementId = targetSettlementId,
-            targetPartyId = if (encounteredBriefing != null) null else targetPartyId,
+            targetPartyId = if (encounteredBriefing != null || arrivedPartyId != null) null else targetPartyId,
+            hero = state.hero.copy(fame = state.hero.fame + bonusCommanderFame),
+            clan = state.clan.copy(renown = state.clan.renown + bonusCommanderRenown),
             settlements = updatedSettlements,
             worldParties = updatedParties,
             chronicle = logs.take(40)
@@ -274,8 +364,32 @@ object CampaignEngine {
         return SimulationStepResult(
             state = intermediateState,
             triggeredEncounter = encounteredBriefing,
-            arrivedAtSettlementId = arrivedSettlementId
+            arrivedAtSettlementId = arrivedSettlementId,
+            arrivedAtPartyId = arrivedPartyId
         )
+    }
+
+    private fun arePartiesHostile(factions: List<Faction>, a: WorldParty, b: WorldParty): Boolean {
+        if (a.type == WorldPartyType.BANDIT && b.type == WorldPartyType.BANDIT) return false
+        if (a.type == WorldPartyType.BANDIT || b.type == WorldPartyType.BANDIT) return true
+        if (a.factionId == null || b.factionId == null || a.factionId == b.factionId) return false
+        if (a.type == WorldPartyType.CARAVAN && b.type == WorldPartyType.CARAVAN) return false
+        val facA = factions.firstOrNull { it.id == a.factionId }
+        val facB = factions.firstOrNull { it.id == b.factionId }
+        return facA?.warsWith?.contains(b.factionId) == true || facB?.warsWith?.contains(a.factionId) == true
+    }
+
+    private fun applyQuickSkirmishCasualties(troops: List<PartyTroopStack>, count: Int): List<PartyTroopStack> {
+        if (count <= 0) return troops
+        var rem = count
+        return troops.mapNotNull { stack ->
+            if (rem > 0 && stack.healthyCount > 0) {
+                val drop = min(rem, stack.healthyCount)
+                rem -= drop
+                val left = stack.healthyCount - drop
+                if (left + stack.woundedCount <= 0) null else stack.copy(healthyCount = left)
+            } else stack
+        }
     }
 
     private fun respawnParty(
@@ -285,113 +399,179 @@ object CampaignEngine {
     ): WorldParty {
         return when (party.type) {
             WorldPartyType.BANDIT -> {
-                val rx = 300f + Random.nextFloat() * (WorldCatalog.MAP_WIDTH - 600f)
-                val ry = 240f + Random.nextFloat() * (WorldCatalog.MAP_HEIGHT - 480f)
+                val anchor = settlements.random()
+                val (rx, ry) = CalradiaNavGraph.clampToNearestLand(
+                    anchor.x + Random.nextInt(-140, 141),
+                    anchor.y + Random.nextInt(-120, 121)
+                )
+                val (tx, ty) = CalradiaNavGraph.clampToNearestLand(rx + 80f, ry + 50f)
                 party.copy(
-                    x = rx, y = ry, targetX = rx + 80f, targetY = ry + 60f,
+                    x = rx, y = ry, targetX = tx, targetY = ty,
                     troops = listOf(
                         PartyTroopStack("bandit_looter", 7 + Random.nextInt(8)),
                         PartyTroopStack("bandit_raider", 2 + Random.nextInt(4))
                     ),
-                    defeatedUntilDay = 0
+                    defeatedUntilDay = 0,
+                    routeWaypoints = emptyList(),
+                    clashingWithName = null,
+                    clashAnimTicks = 0
                 )
             }
             WorldPartyType.LORD -> {
                 val fac = factions.firstOrNull { it.id == party.factionId }
                 val home = settlements.firstOrNull { it.factionId == party.factionId } ?: settlements.first()
+                val (hx, hy) = CalradiaNavGraph.clampToNearestLand(home.x + 25f, home.y + 25f)
                 party.copy(
-                    x = home.x + 25f, y = home.y + 25f,
+                    x = hx, y = hy,
                     targetX = home.x, targetY = home.y,
                     troops = WorldCatalog.buildCultureGarrrison(fac?.culture ?: CultureId.EMPIRE, 45 + Random.nextInt(25)),
-                    defeatedUntilDay = 0
+                    defeatedUntilDay = 0,
+                    routeWaypoints = emptyList(),
+                    clashingWithName = null,
+                    clashAnimTicks = 0
                 )
             }
             WorldPartyType.CARAVAN -> {
                 val town = settlements.filter { it.type == SettlementType.TOWN && it.factionId == party.factionId }.randomOrNull()
                     ?: settlements.first { it.type == SettlementType.TOWN }
+                val dest = settlements.filter { it.type == SettlementType.TOWN && it.id != town.id }.randomOrNull() ?: town
+                val (tx, ty) = CalradiaNavGraph.clampToNearestLand(town.x, town.y)
                 party.copy(
-                    x = town.x, y = town.y,
+                    x = tx, y = ty,
+                    targetX = dest.x, targetY = dest.y,
+                    targetSettlementId = dest.id,
+                    routeWaypoints = CalradiaNavGraph.findLandRoute(tx, ty, dest.x, dest.y),
                     troops = listOf(PartyTroopStack("merc_sellsword", 12), PartyTroopStack("merc_watchman", 6)),
-                    defeatedUntilDay = 0
+                    defeatedUntilDay = 0,
+                    clashingWithName = null,
+                    clashAnimTicks = 0
                 )
             }
+            WorldPartyType.COMMANDER -> party
         }
     }
 
     private fun moveAndTickWorldParty(
         party: WorldParty,
-        factions: List<Faction>,
+        state: CampaignState,
         settlements: List<Settlement>,
         playerX: Float,
         playerY: Float,
-        simHours: Float,
-        day: Int
+        simHours: Float
     ): WorldParty {
+        val nextAnim = (party.clashAnimTicks - 1).coerceAtLeast(0)
+        val nextClashName = if (nextAnim > 0) party.clashingWithName else null
         var tx = party.targetX
         var ty = party.targetY
         var targetSid = party.targetSettlementId
-        var state = party.aiState
+        var aiState = party.aiState
+        var waypoints = party.routeWaypoints
 
-        val distToTarget = hypot(tx - party.x, ty - party.y)
-        if (distToTarget < 24f || Random.nextFloat() < 0.015f) {
+        val goal = waypoints.firstOrNull()
+        val gx = goal?.x ?: tx
+        val gy = goal?.y ?: ty
+        val distToWaypoint = hypot(gx - party.x, gy - party.y)
+
+        if (waypoints.isNotEmpty() && distToWaypoint < 22f) {
+            waypoints = waypoints.drop(1)
+        }
+
+        val distToFinal = hypot(tx - party.x, ty - party.y)
+        if ((waypoints.isEmpty() && distToFinal < 24f) || Random.nextFloat() < 0.014f) {
             when (party.type) {
                 WorldPartyType.BANDIT -> {
                     val distPlayer = hypot(playerX - party.x, playerY - party.y)
                     if (distPlayer < 220f && party.totalHealthy < 12) {
-                        // Flee stronger player
-                        tx = (party.x + (party.x - playerX)).coerceIn(100f, WorldCatalog.MAP_WIDTH - 100f)
-                        ty = (party.y + (party.y - playerY)).coerceIn(100f, WorldCatalog.MAP_HEIGHT - 100f)
-                        state = PartyAiState.FLEE
+                        val (fx, fy) = CalradiaNavGraph.clampToNearestLand(
+                            party.x + (party.x - playerX) * 0.7f,
+                            party.y + (party.y - playerY) * 0.7f
+                        )
+                        tx = fx; ty = fy; aiState = PartyAiState.FLEE
                     } else {
-                        tx = (party.x + Random.nextInt(-220, 221)).coerceIn(120f, WorldCatalog.MAP_WIDTH - 120f)
-                        ty = (party.y + Random.nextInt(-180, 181)).coerceIn(120f, WorldCatalog.MAP_HEIGHT - 120f)
-                        state = PartyAiState.RAID
+                        val (rx, ry) = CalradiaNavGraph.clampToNearestLand(
+                            party.x + Random.nextInt(-180, 181),
+                            party.y + Random.nextInt(-150, 151)
+                        )
+                        tx = rx; ty = ry; aiState = PartyAiState.RAID
                     }
+                    waypoints = emptyList()
                 }
                 WorldPartyType.LORD -> {
-                    val fac = factions.firstOrNull { it.id == party.factionId }
+                    val fac = state.factions.firstOrNull { it.id == party.factionId }
                     val enemyTargets = if (fac != null && fac.warsWith.isNotEmpty()) {
                         settlements.filter { it.factionId in fac.warsWith && it.type != SettlementType.VILLAGE }
                     } else emptyList()
 
-                    if (enemyTargets.isNotEmpty() && party.totalHealthy >= 42 && Random.nextFloat() < 0.45f) {
-                        val target = enemyTargets.random()
-                        tx = target.x
-                        ty = target.y
-                        targetSid = target.id
-                        state = PartyAiState.MARCH_TO_SIEGE
+                    if (enemyTargets.isNotEmpty() && party.totalHealthy >= 36 && Random.nextFloat() < 0.58f) {
+                        val target = enemyTargets.minByOrNull { hypot(it.x - party.x, it.y - party.y) * (0.7f + Random.nextFloat() * 0.6f) }
+                            ?: enemyTargets.random()
+                        tx = target.x; ty = target.y; targetSid = target.id
+                        aiState = PartyAiState.MARCH_TO_SIEGE
+                        waypoints = CalradiaNavGraph.findLandRoute(party.x, party.y, tx, ty)
                     } else {
                         val own = settlements.filter { it.factionId == party.factionId }.ifEmpty { settlements }
                         val patrolTarget = own.random()
-                        tx = patrolTarget.x + Random.nextInt(-60, 61)
-                        ty = patrolTarget.y + Random.nextInt(-60, 61)
-                        targetSid = patrolTarget.id
-                        state = PartyAiState.PATROL
+                        val (px2, py2) = CalradiaNavGraph.clampToNearestLand(
+                            patrolTarget.x + Random.nextInt(-45, 46),
+                            patrolTarget.y + Random.nextInt(-45, 46)
+                        )
+                        tx = px2; ty = py2; targetSid = patrolTarget.id
+                        aiState = PartyAiState.PATROL
+                        waypoints = CalradiaNavGraph.findLandRoute(party.x, party.y, tx, ty)
                     }
                 }
                 WorldPartyType.CARAVAN -> {
-                    if (targetSid == null) {
-                        val town = settlements.filter { it.type == SettlementType.TOWN }.random()
-                        tx = town.x; ty = town.y; targetSid = town.id
+                    val town = settlements.filter { it.type == SettlementType.TOWN && it.id != targetSid }.randomOrNull()
+                        ?: settlements.first { it.type == SettlementType.TOWN }
+                    tx = town.x; ty = town.y; targetSid = town.id
+                    waypoints = CalradiaNavGraph.findLandRoute(party.x, party.y, tx, ty)
+                }
+                WorldPartyType.COMMANDER -> {
+                    // Hunt nearby bandits or warring enemies, or patrol near player
+                    val nearbyEnemy = state.worldParties
+                        .filter { it.defeatedUntilDay <= state.day && it.totalHealthy > 0 && arePartiesHostile(state.factions, party, it) }
+                        .minByOrNull { hypot(it.x - party.x, it.y - party.y) }
+                    if (nearbyEnemy != null && hypot(nearbyEnemy.x - party.x, nearbyEnemy.y - party.y) < 520f) {
+                        tx = nearbyEnemy.x; ty = nearbyEnemy.y
+                        aiState = PartyAiState.HUNT_ENEMIES
+                        waypoints = CalradiaNavGraph.findLandRoute(party.x, party.y, tx, ty)
+                    } else {
+                        val (patX, patY) = CalradiaNavGraph.clampToNearestLand(
+                            playerX + Random.nextInt(-180, 181),
+                            playerY + Random.nextInt(-160, 161)
+                        )
+                        tx = patX; ty = patY; aiState = PartyAiState.PATROL
+                        waypoints = CalradiaNavGraph.findLandRoute(party.x, party.y, tx, ty)
                     }
                 }
             }
         }
 
-        val dx = tx - party.x
-        val dy = ty - party.y
+        val activeGoal = waypoints.firstOrNull()
+        val destX = activeGoal?.x ?: tx
+        val destY = activeGoal?.y ?: ty
+        val dx = destX - party.x
+        val dy = destY - party.y
         val dist = hypot(dx, dy)
-        val step = party.speed * (simHours / 6f)
-        val nx = if (dist > 2f) party.x + (dx / dist) * min(step, dist) else party.x
-        val ny = if (dist > 2f) party.y + (dy / dist) * min(step, dist) else party.y
+        val step = party.speed * (simHours / 5.5f)
+        val (nx, ny) = if (dist > 2f) {
+            val sx = (dx / dist) * min(step, dist)
+            val sy = (dy / dist) * min(step, dist)
+            CalradiaNavGraph.stepLandSafe(party.x, party.y, sx, sy)
+        } else {
+            party.x to party.y
+        }
 
         return party.copy(
-            x = nx.coerceIn(50f, WorldCatalog.MAP_WIDTH - 50f),
-            y = ny.coerceIn(50f, WorldCatalog.MAP_HEIGHT - 50f),
+            x = nx,
+            y = ny,
             targetX = tx,
             targetY = ty,
             targetSettlementId = targetSid,
-            aiState = state
+            aiState = aiState,
+            routeWaypoints = waypoints,
+            clashAnimTicks = nextAnim,
+            clashingWithName = nextClashName
         )
     }
 
@@ -477,30 +657,33 @@ object CampaignEngine {
         val nextFactions = state.factions.toMutableList()
         var nextSettlements = state.settlements.map { EconomyEngine.dailyEconomyTick(it) }.toMutableList()
 
-        // AI Siege Resolution
+        // AI Siege Resolution + Bound Village Conquest Transfer
+        val newlyCapturedOwners = mutableMapOf<String, Pair<String, String>>()
         nextSettlements = nextSettlements.map { s ->
             if (s.type == SettlementType.VILLAGE) return@map s
             val fac = nextFactions.firstOrNull { it.id == s.factionId }
             val nearbyEnemyLord = state.worldParties.firstOrNull { wp ->
                 wp.type == WorldPartyType.LORD &&
                     wp.defeatedUntilDay <= day &&
-                    wp.totalHealthy >= 42 &&
+                    wp.totalHealthy >= 34 &&
                     fac?.warsWith?.contains(wp.factionId) == true &&
-                    hypot(wp.x - s.x, wp.y - s.y) < 42f
+                    hypot(wp.x - s.x, wp.y - s.y) < 48f
             }
             if (nearbyEnemyLord != null) {
-                val progress = s.siegeProgress + 0.34f
+                val progress = s.siegeProgress + 0.36f
                 if (progress >= 1.0f && nearbyEnemyLord.factionId != null) {
                     val attackerFac = nextFactions.firstOrNull { it.id == nearbyEnemyLord.factionId }
-                    logs.add(0, CampaignLogEntry(day, "${attackerFac?.name ?: "An army"} captured ${s.name}!", LogCategory.WAR))
+                    val newOwner = attackerFac?.rulerName ?: nearbyEnemyLord.name
+                    newlyCapturedOwners[s.id] = nearbyEnemyLord.factionId to newOwner
+                    logs.add(0, CampaignLogEntry(day, "${attackerFac?.name ?: "An army"} stormed and conquered ${s.name}!", LogCategory.WAR))
                     s.copy(
                         factionId = nearbyEnemyLord.factionId,
-                        ownerName = attackerFac?.rulerName ?: nearbyEnemyLord.name,
+                        ownerName = newOwner,
                         ownedByPlayer = false,
                         isUnderSiege = false,
                         besiegerFactionId = null,
                         siegeProgress = 0f,
-                        garrison = WorldCatalog.buildCultureGarrrison(attackerFac?.culture ?: s.culture, 40)
+                        garrison = WorldCatalog.buildCultureGarrrison(attackerFac?.culture ?: s.culture, 42)
                     )
                 } else {
                     s.copy(isUnderSiege = true, besiegerFactionId = nearbyEnemyLord.factionId, siegeProgress = progress)
@@ -508,6 +691,11 @@ object CampaignEngine {
             } else {
                 if (s.isUnderSiege) s.copy(isUnderSiege = false, besiegerFactionId = null, siegeProgress = 0f) else s
             }
+        }.map { s ->
+            val parentCapture = s.boundTownId?.let { newlyCapturedOwners[it] }
+            if (s.type == SettlementType.VILLAGE && parentCapture != null) {
+                s.copy(factionId = parentCapture.first, ownerName = parentCapture.second, ownedByPlayer = false)
+            } else s
         }.toMutableList()
 
         // Expire old quests
@@ -567,12 +755,21 @@ object CampaignEngine {
             }
         } else emptyList()
 
-        val lootGold = if (won) 120 + totalEnemySoldiers * 18 + Random.nextInt(80) else 0
+        val isCaravan = briefing.enemyName.contains("Caravan", ignoreCase = true)
+        val lootGold = if (won) (if (isCaravan) 340 else 120) + totalEnemySoldiers * 18 + Random.nextInt(90) else 0
         val lootGoods = if (won) {
-            mapOf(
-                TradeGoodId.GRAIN.name to 2 + Random.nextInt(4),
-                TradeGoodId.IRON_ORE.name to Random.nextInt(3)
-            ).filterValues { it > 0 }
+            if (isCaravan) {
+                mapOf(
+                    TradeGoodId.SILK.name to 2 + Random.nextInt(3),
+                    TradeGoodId.SPICES.name to 1 + Random.nextInt(3),
+                    TradeGoodId.GRAIN.name to 2 + Random.nextInt(3)
+                )
+            } else {
+                mapOf(
+                    TradeGoodId.GRAIN.name to 2 + Random.nextInt(4),
+                    TradeGoodId.IRON_ORE.name to Random.nextInt(3)
+                ).filterValues { it > 0 }
+            }
         } else emptyMap()
 
         val renown = if (won) (6 + (enemyPower / playerPower.coerceAtLeast(1)) * 6).coerceIn(5, 35) else 0
@@ -675,14 +872,34 @@ object CampaignEngine {
             influence = state.clan.influence + result.influenceGained
         )
 
-        // Defeat enemy world party or capture besieged settlement
+        // Defeat enemy world party, capture noble Lord, or capture besieged settlement
+        val defeatedParty = state.worldParties.firstOrNull { it.id == result.enemyPartyId }
         val nextParties = state.worldParties.map { wp ->
             if (wp.id == result.enemyPartyId && result.victory) {
-                wp.copy(troops = emptyList(), defeatedUntilDay = state.day + 6)
+                wp.copy(troops = emptyList(), defeatedUntilDay = state.day + 10)
             } else wp
         }
 
         val logs = state.chronicle.toMutableList()
+        var nextCapturedLords = state.capturedLords
+        if (result.victory && defeatedParty != null && defeatedParty.type == WorldPartyType.LORD) {
+            val enemyFac = state.factions.firstOrNull { it.id == defeatedParty.factionId }
+            val captured = CapturedLord(
+                id = "cap_${defeatedParty.id}_${state.day}",
+                sourcePartyId = defeatedParty.id,
+                name = defeatedParty.name.removeSuffix("'s Host"),
+                factionId = defeatedParty.factionId,
+                culture = enemyFac?.culture ?: defeatedParty.homeCulture ?: CultureId.EMPIRE,
+                level = 8 + (defeatedParty.totalCount / 10).coerceIn(1, 10),
+                ransomValue = 1400 + defeatedParty.totalCount * 24,
+                capturedDay = state.day
+            )
+            if (nextCapturedLords.none { it.sourcePartyId == defeatedParty.id }) {
+                nextCapturedLords = nextCapturedLords + captured
+                logs.add(0, CampaignLogEntry(state.day, "Captured noble commander ${captured.name} in chains!", LogCategory.WAR))
+            }
+        }
+
         var nextSettlements = state.settlements
         if (result.victory && result.settlementId != null && result.battleType == BattleType.SIEGE_ASSAULT) {
             val playerFac = state.clan.allegianceFactionId ?: "player_kingdom"
@@ -697,6 +914,8 @@ object CampaignEngine {
                         siegeProgress = 0f,
                         garrison = WorldCatalog.buildCultureGarrrison(state.hero.culture, 28)
                     )
+                } else if (s.type == SettlementType.VILLAGE && s.boundTownId == result.settlementId) {
+                    s.copy(factionId = playerFac, ownerName = state.hero.name, ownedByPlayer = true)
                 } else s
             }
         } else if (result.victory) {
@@ -719,6 +938,7 @@ object CampaignEngine {
             playerMorale = (state.playerMorale + if (result.victory) 8 else -14).coerceIn(10, 100),
             playerTroops = if (nextTroops.isEmpty()) listOf(PartyTroopStack(WorldCatalog.starterRecruitFor(state.hero.culture), 4)) else nextTroops,
             playerPrisoners = nextPrisoners.values.toList(),
+            capturedLords = nextCapturedLords,
             inventoryGoods = nextGoods,
             hero = nextHero,
             clan = nextClan,
@@ -761,6 +981,94 @@ object CampaignEngine {
         return state.copy(
             playerGold = state.playerGold - actualCount * fromType.upgradeCost,
             playerTroops = updatedMap.values.toList()
+        )
+    }
+
+    data class CaravanExtortOutcome(
+        val state: CampaignState,
+        val succeeded: Boolean,
+        val message: String,
+        val fallbackBriefing: BattleBriefing? = null
+    )
+
+    fun applyHostileActOnFaction(state: CampaignState, targetFactionId: String?, reason: String): CampaignState {
+        if (targetFactionId == null) return state
+        val relMap = state.clan.relationWithFactions.toMutableMap()
+        val curRel = relMap[targetFactionId] ?: 0
+        relMap[targetFactionId] = (curRel - 25).coerceIn(-100, 100)
+        val myFacId = state.clan.allegianceFactionId
+        var nextFactions = state.factions
+        var nextTreaties = state.treaties
+        if (myFacId != null && myFacId != targetFactionId) {
+            nextFactions = state.factions.map { f ->
+                when (f.id) {
+                    myFacId -> f.copy(warsWith = (f.warsWith + targetFactionId).distinct())
+                    targetFactionId -> f.copy(warsWith = (f.warsWith + myFacId).distinct())
+                    else -> f
+                }
+            }
+            nextTreaties = state.treaties.filterNot { it.involves(myFacId, targetFactionId) } +
+                DiplomaticTreaty(myFacId, targetFactionId, DiplomaticStance.WAR, signedDay = state.day)
+        }
+        val facName = state.factions.firstOrNull { it.id == targetFactionId }?.name ?: targetFactionId
+        val log = CampaignLogEntry(state.day, "$reason ($facName relation -25).", LogCategory.WAR)
+        return state.copy(
+            factions = nextFactions,
+            treaties = nextTreaties,
+            clan = state.clan.copy(relationWithFactions = relMap),
+            chronicle = (listOf(log) + state.chronicle).take(40)
+        )
+    }
+
+    fun extortCaravan(state: CampaignState, partyId: String): CaravanExtortOutcome {
+        val party = state.worldParties.firstOrNull { it.id == partyId }
+            ?: return CaravanExtortOutcome(state, false, "Caravan is no longer nearby.")
+        val chance = (40 + state.hero.charisma * 6 + state.hero.prowess * 3).coerceIn(25, 92)
+        val rolled = Random.nextInt(100) < chance
+        if (!rolled) {
+            val hostileState = applyHostileActOnFaction(state, party.factionId, "Caravan guards resisted extortion!")
+            val briefing = BattleBriefing(
+                battleType = BattleType.FIELD_BATTLE,
+                enemyName = party.name,
+                enemyPartyId = party.id,
+                settlementId = null,
+                enemyFactionId = party.factionId,
+                enemyTroops = party.troops,
+                enemyTotalPower = calculatePartyPower(party.troops),
+                playerTotalPower = calculatePartyPower(state.playerTroops) + calculateHeroPower(state.hero)
+            )
+            return CaravanExtortOutcome(
+                state = hostileState.copy(isPaused = true),
+                succeeded = false,
+                message = "${party.name} refused your demand (${chance}% chance) and drew steel!",
+                fallbackBriefing = briefing
+            )
+        }
+
+        val goldGain = 220 + Random.nextInt(180) + state.hero.charisma * 15
+        val nextGoods = state.inventoryGoods.toMutableMap()
+        nextGoods[TradeGoodId.SILK.name] = (nextGoods[TradeGoodId.SILK.name] ?: 0) + 2
+        nextGoods[TradeGoodId.SPICES.name] = (nextGoods[TradeGoodId.SPICES.name] ?: 0) + 1
+
+        val relMap = state.clan.relationWithFactions.toMutableMap()
+        if (party.factionId != null) {
+            relMap[party.factionId] = ((relMap[party.factionId] ?: 0) - 10).coerceIn(-100, 100)
+        }
+        val nextParties = state.worldParties.map { p ->
+            if (p.id == party.id) p.copy(defeatedUntilDay = state.day + 4) else p
+        }
+        val log = CampaignLogEntry(state.day, "Extorted ${party.name} for ${goldGain}g & Silk/Spices.", LogCategory.WAR)
+        return CaravanExtortOutcome(
+            state = state.copy(
+                playerGold = state.playerGold + goldGain,
+                inventoryGoods = nextGoods,
+                hero = state.hero.copy(fame = state.hero.fame + 5, xp = state.hero.xp + 25),
+                clan = state.clan.copy(relationWithFactions = relMap),
+                worldParties = nextParties,
+                chronicle = (listOf(log) + state.chronicle).take(40)
+            ),
+            succeeded = true,
+            message = "Caravan yielded +${goldGain} Denars, 2 Silk & 1 Spices!"
         )
     }
 }

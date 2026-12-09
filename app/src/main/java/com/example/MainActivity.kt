@@ -13,14 +13,19 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.audio.SoundManager
 import com.example.ui.screens.*
 import com.example.ui.theme.IroncrownTheme
 import com.example.ui.viewmodel.AppScreen
@@ -42,6 +47,19 @@ class MainActivity : ComponentActivity() {
 fun IroncrownApp(viewModel: GameViewModel = viewModel()) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> SoundManager.onAppResumed()
+                Lifecycle.Event.ON_PAUSE -> SoundManager.onAppPaused()
+                else -> {}
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     LaunchedEffect(uiState.statusMessage) {
         val msg = uiState.statusMessage
@@ -78,11 +96,18 @@ fun IroncrownApp(viewModel: GameViewModel = viewModel()) {
                         pendingBriefing = uiState.pendingBriefing,
                         lastBattleResult = uiState.lastBattleResult,
                         onMarchToPoint = viewModel::marchToPoint,
+                        onJoystickMove = viewModel::updateMapJoystick,
                         onSelectSettlement = viewModel::marchToSettlement,
+                        onEnterSettlement = viewModel::enterSettlementDirectly,
                         onSelectParty = viewModel::selectOrChaseParty,
                         onClearSelectedParty = viewModel::clearSelectedParty,
                         onChaseParty = viewModel::chaseParty,
-                        onEngageParty = viewModel::engageSelectedWorldParty,
+                        onRaidOrAttackParty = viewModel::raidOrAttackParty,
+                        onExtortCaravan = viewModel::extortCaravan,
+                        onRecallCommander = viewModel::recallCommanderParty,
+                        onSendGift = viewModel::sendDiplomaticGift,
+                        onProposePeace = viewModel::proposePeaceWithFaction,
+                        onDeclareWar = viewModel::declareWarOnFaction,
                         onTogglePause = viewModel::togglePause,
                         onSetTimeSpeed = viewModel::setTimeSpeed,
                         onOpenPartyAndClan = viewModel::openPartyAndClan,
@@ -136,6 +161,13 @@ fun IroncrownApp(viewModel: GameViewModel = viewModel()) {
                         onUpgradeHeroSkill = viewModel::upgradeHeroSkill,
                         onEquipOwnedGear = viewModel::buyAndEquipItem,
                         onClaimQuest = viewModel::claimQuestReward,
+                        onAssignCaptain = viewModel::assignFormationCaptain,
+                        onDispatchCommander = viewModel::dispatchCommanderParty,
+                        onRecallCommander = viewModel::recallCommanderParty,
+                        onRansomLord = viewModel::ransomCapturedLord,
+                        onReleaseLord = viewModel::releaseCapturedLord,
+                        onPersuadeLord = viewModel::persuadeCapturedLord,
+                        onExecuteLord = viewModel::executeCapturedLord,
                         onJoinMercenary = viewModel::joinFactionAsMercenary,
                         onSwearVassal = viewModel::swearVassalage,
                         onDeclareKingdom = viewModel::declareIndependenceOrFoundKingdom,
@@ -172,11 +204,15 @@ fun IroncrownApp(viewModel: GameViewModel = viewModel()) {
                         lastResult = uiState.lastBattleResult,
                         onJoystickMove = viewModel::updateBattleJoystick,
                         onAttack = viewModel::playerBattleAttack,
+                        onPowerStrike = viewModel::playerBattlePowerStrike,
                         onSetBlocking = viewModel::setBattleBlocking,
                         onRally = viewModel::playerBattleRally,
                         onSelectFormation = viewModel::selectFormation,
                         onIssueOrder = viewModel::issueFormationOrder,
                         onTapBattlefield = viewModel::placeFormationHoldPoint,
+                        onApplyPreset = viewModel::applyBattleTacticalPreset,
+                        onBeginBattle = viewModel::beginBattleDeployment,
+                        onSkipDeployment = viewModel::skipBattleDeployment,
                         onToggleSpeed = viewModel::toggleBattleSpeed,
                         onRetreat = viewModel::retreatFromBattle,
                         onDismissResult = viewModel::dismissBattleResult

@@ -6,8 +6,8 @@ import kotlin.random.Random
 
 object WorldCatalog {
 
-    const val MAP_WIDTH = 2400f
-    const val MAP_HEIGHT = 1600f
+    const val MAP_WIDTH = 3600f
+    const val MAP_HEIGHT = 2400f
 
     val troops: Map<String, TroopType> = listOf(
         // AURELIAN EMPIRE
@@ -93,13 +93,25 @@ object WorldCatalog {
     ).associateBy { it.id }
 
     val companions: List<CompanionHero> = listOf(
-        CompanionHero("cmp_aldric", "Aldric", "the Surgeon", CultureId.EMPIRE, "Former legionary medic. Cuts troop fatalities in half.", 4, 24, 20, 115, 0, 4, 0, 1, 650, 12, "emp_epicrotea"),
-        CompanionHero("cmp_kara", "Kara", "Sharp-Eye", CultureId.BATTANIA, "Highland Fiann tracker who spots ambushes & rallies archers.", 5, 30, 18, 120, 1, 0, 0, 3, 780, 14, "bat_marunath"),
-        CompanionHero("cmp_boran", "Boran", "Ironhand", CultureId.STYRGJA, "Shieldwall veteran who inspires raw recruits.", 5, 34, 26, 140, 3, 0, 0, 1, 820, 15, "sty_balgard"),
-        CompanionHero("cmp_zaid", "Zaid", "the Quartermaster", CultureId.ASARAI, "Merchant prince turned warband steward.", 4, 22, 18, 110, 1, 1, 4, 0, 700, 12, "asa_quyazz"),
-        CompanionHero("cmp_temur", "Temur", "Wind-Rider", CultureId.KHUZAAR, "Horse archer champion of the eastern steppe.", 5, 32, 22, 125, 1, 0, 1, 2, 850, 16, "khu_makeb"),
-        CompanionHero("cmp_gavin", "Gavin", "of Pravend", CultureId.VLANDIR, "Disinherited tournament knight seeking glory.", 6, 36, 28, 145, 2, 0, 0, 2, 950, 18, "vla_pravend")
+        CompanionHero("cmp_aldric", "Aldric", "the Surgeon", CultureId.EMPIRE, "Former legionary medic. Cuts troop fatalities & bolsters Infantry.", 4, 26, 22, 125, 0, 4, 0, 1, 650, 12, "emp_epicrotea", TroopFormation.INFANTRY),
+        CompanionHero("cmp_lucia", "Lucia", "of Lycaron", CultureId.EMPIRE, "Imperial tactician & siege captain who sharpens Palatine crossbows.", 5, 30, 22, 125, 1, 1, 1, 3, 760, 15, "emp_lycaron", TroopFormation.ARCHERS),
+        CompanionHero("cmp_kara", "Kara", "Sharp-Eye", CultureId.BATTANIA, "Highland Fiann tracker who spots ambushes & rallies bowmen.", 5, 32, 18, 120, 1, 0, 0, 3, 780, 14, "bat_marunath", TroopFormation.ARCHERS),
+        CompanionHero("cmp_finn", "Finn", "Oak-Cleaver", CultureId.BATTANIA, "Fearless falxman war-chief leading Highland shieldbreakers.", 5, 36, 24, 138, 2, 0, 0, 2, 820, 15, "bat_car_banseth", TroopFormation.INFANTRY),
+        CompanionHero("cmp_boran", "Boran", "Ironhand", CultureId.STYRGJA, "Shieldwall veteran who inspires raw recruits and holds the line.", 5, 34, 26, 140, 3, 0, 0, 1, 820, 15, "sty_balgard", TroopFormation.INFANTRY),
+        CompanionHero("cmp_astrid", "Astrid", "Shieldmaiden", CultureId.STYRGJA, "Northern raider captain skilled in flanking huscarl charges.", 5, 35, 25, 135, 2, 1, 0, 2, 840, 16, "sty_omor", TroopFormation.CAVALRY),
+        CompanionHero("cmp_zaid", "Zaid", "the Quartermaster", CultureId.ASARAI, "Merchant prince turned warband steward & caravan commander.", 4, 24, 18, 115, 1, 1, 4, 0, 700, 12, "asa_quyazz", TroopFormation.ARCHERS),
+        CompanionHero("cmp_tariq", "Tariq", "Sand-Lancer", CultureId.ASARAI, "Mamluke cavalry master of the Nahasa Oasis.", 6, 36, 28, 142, 2, 0, 1, 2, 920, 17, "asa_sanala", TroopFormation.CAVALRY),
+        CompanionHero("cmp_temur", "Temur", "Wind-Rider", CultureId.KHUZAAR, "Horse archer champion of the eastern steppe.", 5, 32, 22, 125, 1, 0, 1, 2, 850, 16, "khu_makeb", TroopFormation.HORSE_ARCHERS),
+        CompanionHero("cmp_noyan", "Batu", "the Hawk", CultureId.KHUZAAR, "Ruthless steppe outrider commander for flanking maneuvers.", 6, 35, 24, 132, 2, 0, 0, 3, 900, 17, "khu_baltakhand", TroopFormation.HORSE_ARCHERS),
+        CompanionHero("cmp_gavin", "Gavin", "of Pravend", CultureId.VLANDIR, "Disinherited tournament knight leading heavy lance charges.", 6, 38, 28, 148, 2, 0, 0, 2, 950, 18, "vla_pravend", TroopFormation.CAVALRY),
+        CompanionHero("cmp_roland", "Roland", "Iron-Bolt", CultureId.VLANDIR, "Veteran Vlandian arbalest sergeant & garrison captain.", 4, 28, 22, 120, 1, 1, 0, 2, 680, 13, "vla_ostican", TroopFormation.ARCHERS)
     )
+
+    fun allCommanders(state: CampaignState): List<CompanionHero> =
+        companions + state.customRecruitedCommanders
+
+    fun findCommander(state: CampaignState, id: String): CompanionHero? =
+        companions.firstOrNull { it.id == id } ?: state.customRecruitedCommanders.firstOrNull { it.id == id }
 
     val initialFactions: List<Faction> = listOf(
         Faction("fac_empire", "Aurelian Empire", CultureId.EMPIRE, CultureId.EMPIRE.colorHex, "Empress Rhagaea", BannerSigil.CROWN, 28000, listOf("fac_khuzaar", "fac_battania")),
@@ -232,119 +244,20 @@ object WorldCatalog {
             settlements = settlements,
             worldParties = parties,
             chronicle = listOf(
-                CampaignLogEntry(1, "${hero.name} raised a banner outside ${startSettlement.name}.", LogCategory.CLAN),
-                CampaignLogEntry(1, "War horns sound across Valenreach between the Empire and the Khanate.", LogCategory.WAR)
+                CampaignLogEntry(1, "${hero.name} raised a banner outside ${startSettlement.name} in Calradia.", LogCategory.CLAN),
+                CampaignLogEntry(1, "War horns sound across Calradia between the Empire and the Khanate.", LogCategory.WAR)
             )
         )
     }
 
     private fun buildInitialSettlements(): List<Settlement> {
-        data class Seed(
-            val id: String, val name: String, val type: SettlementType, val culture: CultureId,
-            val factionId: String, val owner: String, val x: Float, val y: Float,
-            val good: TradeGoodId, val boundTown: String? = null
+        return CalradiaMapData.buildSettlements(
+            companions = companions,
+            buildGarrison = ::buildCultureGarrrison,
+            buildMarket = ::buildInitialMarket,
+            starterRecruitFor = ::starterRecruitFor
         )
-
-        val seeds = listOf(
-            // VLANDIR (West Coast)
-            Seed("vla_pravend", "Pravend", SettlementType.TOWN, CultureId.VLANDIR, "fac_vlandir", "King Derthert", 360f, 680f, TradeGoodId.WINE),
-            Seed("vla_ocshall", "Ocs Hall", SettlementType.TOWN, CultureId.VLANDIR, "fac_vlandir", "Baron Aldric", 520f, 920f, TradeGoodId.HARDWOOD),
-            Seed("vla_talivel", "Talivel Castle", SettlementType.CASTLE, CultureId.VLANDIR, "fac_vlandir", "Baroness Silvind", 610f, 640f, TradeGoodId.IRON_ORE),
-            Seed("vla_sargot", "Sargot", SettlementType.CASTLE, CultureId.VLANDIR, "fac_vlandir", "Baron Ingalther", 410f, 1120f, TradeGoodId.WOOL),
-            Seed("vla_vil1", "Rovalt", SettlementType.VILLAGE, CultureId.VLANDIR, "fac_vlandir", "Elder Tyn", 270f, 590f, TradeGoodId.GRAIN, "vla_pravend"),
-            Seed("vla_vil2", "Caleus", SettlementType.VILLAGE, CultureId.VLANDIR, "fac_vlandir", "Elder Maren", 480f, 790f, TradeGoodId.WINE, "vla_pravend"),
-            Seed("vla_vil3", "Usanc", SettlementType.VILLAGE, CultureId.VLANDIR, "fac_vlandir", "Elder Harl", 640f, 1020f, TradeGoodId.MEAT, "vla_ocshall"),
-
-            // STYRGJA (North Snows)
-            Seed("sty_balgard", "Balgard", SettlementType.TOWN, CultureId.STYRGJA, "fac_styrgja", "Grand Prince Raganvad", 820f, 240f, TradeGoodId.FUR),
-            Seed("sty_varcheg", "Varcheg", SettlementType.TOWN, CultureId.STYRGJA, "fac_styrgja", "Boyar Olek", 540f, 280f, TradeGoodId.IRON_ORE),
-            Seed("sty_mazhadan", "Mazhadan Hold", SettlementType.CASTLE, CultureId.STYRGJA, "fac_styrgja", "Boyar Godun", 1040f, 320f, TradeGoodId.HARDWOOD),
-            Seed("sty_vil1", "Skorin", SettlementType.VILLAGE, CultureId.STYRGJA, "fac_styrgja", "Elder Hakon", 690f, 190f, TradeGoodId.FUR, "sty_balgard"),
-            Seed("sty_vil2", "Kvol", SettlementType.VILLAGE, CultureId.STYRGJA, "fac_styrgja", "Elder Yrsa", 430f, 350f, TradeGoodId.MEAT, "sty_varcheg"),
-
-            // BATTANIA (Central-West Highlands & Forests)
-            Seed("bat_marunath", "Marunath", SettlementType.TOWN, CultureId.BATTANIA, "fac_battania", "High King Caladog", 840f, 640f, TradeGoodId.HARDWOOD),
-            Seed("bat_dunglanys", "Dunglanys", SettlementType.TOWN, CultureId.BATTANIA, "fac_battania", "Chieftain Ergeon", 740f, 820f, TradeGoodId.IRON_ORE),
-            Seed("bat_flintolg", "Flintolg Keep", SettlementType.CASTLE, CultureId.BATTANIA, "fac_battania", "Chieftain Melidir", 980f, 540f, TradeGoodId.WOOL),
-            Seed("bat_vil1", "Ebereth", SettlementType.VILLAGE, CultureId.BATTANIA, "fac_battania", "Elder Bran", 810f, 510f, TradeGoodId.HARDWOOD, "bat_marunath"),
-            Seed("bat_vil2", "Cantrec", SettlementType.VILLAGE, CultureId.BATTANIA, "fac_battania", "Elder Gwyn", 690f, 710f, TradeGoodId.GRAIN, "bat_dunglanys"),
-
-            // AURELIAN EMPIRE (Central Plains & Crossroads)
-            Seed("emp_epicrotea", "Epicrotea", SettlementType.TOWN, CultureId.EMPIRE, "fac_empire", "Empress Rhagaea", 1220f, 700f, TradeGoodId.VELVET),
-            Seed("emp_lycaron", "Lycaron", SettlementType.TOWN, CultureId.EMPIRE, "fac_empire", "Archon Lucon", 1420f, 860f, TradeGoodId.GRAIN),
-            Seed("emp_diathma", "Diathma", SettlementType.TOWN, CultureId.EMPIRE, "fac_empire", "Senator Garios", 1160f, 480f, TradeGoodId.BEER),
-            Seed("emp_thractorae", "Thractorae Fort", SettlementType.CASTLE, CultureId.EMPIRE, "fac_empire", "Legate Penton", 1360f, 560f, TradeGoodId.IRON_ORE),
-            Seed("emp_amitatys", "Amitatys Citadel", SettlementType.CASTLE, CultureId.EMPIRE, "fac_empire", "Legate Phadon", 1040f, 920f, TradeGoodId.GRAIN),
-            Seed("emp_vil1", "Syronea", SettlementType.VILLAGE, CultureId.EMPIRE, "fac_empire", "Elder Cassius", 1130f, 760f, TradeGoodId.GRAIN, "emp_epicrotea"),
-            Seed("emp_vil2", "Mecalovea", SettlementType.VILLAGE, CultureId.EMPIRE, "fac_empire", "Elder Livia", 1320f, 790f, TradeGoodId.WINE, "emp_lycaron"),
-            Seed("emp_vil3", "Onira", SettlementType.VILLAGE, CultureId.EMPIRE, "fac_empire", "Elder Titus", 1500f, 740f, TradeGoodId.WOOL, "emp_lycaron"),
-
-            // KHUZAAR KHANATE (Eastern Steppes)
-            Seed("khu_makeb", "Makeb", SettlementType.TOWN, CultureId.KHUZAAR, "fac_khuzaar", "Monchug Khan", 1840f, 560f, TradeGoodId.SILK),
-            Seed("khu_chaikand", "Chaikand", SettlementType.TOWN, CultureId.KHUZAAR, "fac_khuzaar", "Noyan Mesui", 2040f, 740f, TradeGoodId.SALT),
-            Seed("khu_akkalat", "Akkalat Bastion", SettlementType.CASTLE, CultureId.KHUZAAR, "fac_khuzaar", "Noyan Hurunag", 1680f, 460f, TradeGoodId.WOOL),
-            Seed("khu_erzenur", "Erzenur Steppe Fort", SettlementType.CASTLE, CultureId.KHUZAAR, "fac_khuzaar", "Noyan Tulag", 1740f, 840f, TradeGoodId.MEAT),
-            Seed("khu_vil1", "Tepes", SettlementType.VILLAGE, CultureId.KHUZAAR, "fac_khuzaar", "Elder Borte", 1920f, 450f, TradeGoodId.MEAT, "khu_makeb"),
-            Seed("khu_vil2", "Karakh", SettlementType.VILLAGE, CultureId.KHUZAAR, "fac_khuzaar", "Elder Subotai", 2080f, 610f, TradeGoodId.SILK, "khu_chaikand"),
-
-            // ASARAI SULTANATE (Southern Desert & Coast)
-            Seed("asa_quyazz", "Quyaz", SettlementType.TOWN, CultureId.ASARAI, "fac_asarai", "Sultan Unqid", 980f, 1280f, TradeGoodId.SPICES),
-            Seed("asa_sanala", "Sanala", SettlementType.TOWN, CultureId.ASARAI, "fac_asarai", "Emir Nuwas", 1480f, 1300f, TradeGoodId.SALT),
-            Seed("asa_hubyar", "Hubyar", SettlementType.CASTLE, CultureId.ASARAI, "fac_asarai", "Emir Tais", 1760f, 1180f, TradeGoodId.IRON_ORE),
-            Seed("asa_medeni", "Medeni Watch", SettlementType.CASTLE, CultureId.ASARAI, "fac_asarai", "Emir Adram", 1220f, 1180f, TradeGoodId.GRAIN),
-            Seed("asa_vil1", "Tamnuh", SettlementType.VILLAGE, CultureId.ASARAI, "fac_asarai", "Elder Tariq", 860f, 1340f, TradeGoodId.SPICES, "asa_quyazz"),
-            Seed("asa_vil2", "Iyakis", SettlementType.VILLAGE, CultureId.ASARAI, "fac_asarai", "Elder Nadia", 1600f, 1360f, TradeGoodId.GRAIN, "asa_sanala")
-        )
-
-        return seeds.map { seed ->
-            val prosperity = when (seed.type) {
-                SettlementType.TOWN -> 4200 + Random.nextInt(1600)
-                SettlementType.CASTLE -> 1800 + Random.nextInt(600)
-                SettlementType.VILLAGE -> 900 + Random.nextInt(400)
-            }
-            val garrison = when (seed.type) {
-                SettlementType.TOWN -> buildCultureGarrrison(seed.culture, 75)
-                SettlementType.CASTLE -> buildCultureGarrrison(seed.culture, 55)
-                SettlementType.VILLAGE -> listOf(PartyTroopStack(starterRecruitFor(seed.culture), 14))
-            }
-            val market = buildInitialMarket(seed.culture, seed.primaryGoodIdSafe())
-            val tavernCompanions = if (seed.type == SettlementType.TOWN) {
-                companions.filter { it.homeTownId == seed.id }.map { it.id }
-            } else emptyList()
-            val tavernMercs = if (seed.type == SettlementType.TOWN) {
-                listOf(PartyTroopStack("merc_sellsword", 5 + Random.nextInt(5)))
-            } else emptyList()
-            val recruitPool = mapOf(starterRecruitFor(seed.culture) to (5 + Random.nextInt(6)))
-
-            Settlement(
-                id = seed.id,
-                name = seed.name,
-                type = seed.type,
-                culture = seed.culture,
-                factionId = seed.factionId,
-                ownerName = seed.owner,
-                x = seed.x,
-                y = seed.y,
-                prosperity = prosperity,
-                loyalty = 65 + Random.nextInt(20),
-                militia = when (seed.type) {
-                    SettlementType.TOWN -> 45
-                    SettlementType.CASTLE -> 30
-                    SettlementType.VILLAGE -> 14
-                },
-                garrison = garrison,
-                market = market,
-                boundTownId = seed.boundTown,
-                primaryGoodId = seed.good,
-                wallLevel = if (seed.type == SettlementType.TOWN) 2 else 1,
-                recruitPool = recruitPool,
-                tavernCompanionIds = tavernCompanions,
-                tavernMercenaries = tavernMercs
-            )
-        }
     }
-
-    private fun Any.primaryGoodIdSafe(): TradeGoodId = TradeGoodId.GRAIN
 
     fun buildCultureGarrrison(culture: CultureId, targetCount: Int): List<PartyTroopStack> {
         val t1 = starterRecruitFor(culture)
@@ -395,24 +308,30 @@ object WorldCatalog {
         val list = mutableListOf<WorldParty>()
         val towns = settlements.filter { it.type == SettlementType.TOWN }
 
-        // 2 Noble Lords per Faction
+        // 3 Noble Lords per Faction across Calradia
         initialFactions.forEach { faction ->
             val factionTowns = towns.filter { it.factionId == faction.id }
             val homeA = factionTowns.firstOrNull() ?: settlements.first()
             val homeB = factionTowns.lastOrNull() ?: homeA
+            val homeC = factionTowns.getOrNull(factionTowns.size / 2) ?: homeA
+            val (ax, ay) = CalradiaNavGraph.clampToNearestLand(homeA.x + 28f, homeA.y - 20f)
+            val (bx, by) = CalradiaNavGraph.clampToNearestLand(homeB.x - 28f, homeB.y + 22f)
+            val (cx, cy) = CalradiaNavGraph.clampToNearestLand(homeC.x + 22f, homeC.y + 28f)
             list.add(
                 WorldParty(
                     id = "lord_${faction.id}_1",
                     name = "${faction.rulerName}'s Host",
                     type = WorldPartyType.LORD,
                     factionId = faction.id,
-                    x = homeA.x + 35f,
-                    y = homeA.y - 25f,
+                    x = ax,
+                    y = ay,
                     targetX = homeB.x,
                     targetY = homeB.y,
                     troops = buildCultureGarrrison(faction.culture, 68),
                     gold = 4500,
-                    speed = if (faction.culture == CultureId.KHUZAAR) 96f else 82f
+                    speed = if (faction.culture == CultureId.KHUZAAR) 104f else 88f,
+                    routeWaypoints = CalradiaNavGraph.findLandRoute(ax, ay, homeB.x, homeB.y),
+                    homeCulture = faction.culture
                 )
             )
             list.add(
@@ -421,28 +340,49 @@ object WorldCatalog {
                     name = "Vanguard of ${faction.name.split(" ").first()}",
                     type = WorldPartyType.LORD,
                     factionId = faction.id,
-                    x = homeB.x - 40f,
-                    y = homeB.y + 30f,
+                    x = bx,
+                    y = by,
                     targetX = homeA.x,
                     targetY = homeA.y,
-                    troops = buildCultureGarrrison(faction.culture, 46),
+                    troops = buildCultureGarrrison(faction.culture, 48),
                     gold = 2800,
-                    speed = 86f
+                    speed = 92f,
+                    routeWaypoints = CalradiaNavGraph.findLandRoute(bx, by, homeA.x, homeA.y),
+                    homeCulture = faction.culture
+                )
+            )
+            list.add(
+                WorldParty(
+                    id = "lord_${faction.id}_3",
+                    name = "March Warden of ${homeC.name}",
+                    type = WorldPartyType.LORD,
+                    factionId = faction.id,
+                    x = cx,
+                    y = cy,
+                    targetX = homeB.x,
+                    targetY = homeB.y,
+                    troops = buildCultureGarrrison(faction.culture, 40),
+                    gold = 2200,
+                    speed = 94f,
+                    routeWaypoints = CalradiaNavGraph.findLandRoute(cx, cy, homeB.x, homeB.y),
+                    homeCulture = faction.culture
                 )
             )
         }
 
-        // 6 Trade Caravans
-        towns.take(6).forEachIndexed { idx, town ->
-            val dest = towns[(idx + 3) % towns.size]
+        // 12 Trade Caravans across major Calradian hubs (routed over land roads & bridges!)
+        val step = (towns.size / 12).coerceAtLeast(1)
+        towns.filterIndexed { i, _ -> i % step == 0 }.take(12).forEachIndexed { idx, town ->
+            val dest = towns[(idx * 4 + 7) % towns.size]
+            val (sx, sy) = CalradiaNavGraph.clampToNearestLand(town.x + 16f, town.y + 16f)
             list.add(
                 WorldParty(
                     id = "caravan_$idx",
                     name = "${town.name} Caravan",
                     type = WorldPartyType.CARAVAN,
                     factionId = town.factionId,
-                    x = town.x,
-                    y = town.y,
+                    x = sx,
+                    y = sy,
                     targetX = dest.x,
                     targetY = dest.y,
                     targetSettlementId = dest.id,
@@ -451,36 +391,49 @@ object WorldCatalog {
                         PartyTroopStack("merc_watchman", 6)
                     ),
                     gold = 1800,
-                    speed = 76f,
-                    aiState = PartyAiState.TRADE
+                    speed = 84f,
+                    aiState = PartyAiState.TRADE,
+                    routeWaypoints = CalradiaNavGraph.findLandRoute(sx, sy, dest.x, dest.y),
+                    homeCulture = town.culture
                 )
             )
         }
 
-        // 8 Bandit / Raider Parties across wilderness
+        // 14 Bandit / Raider Parties spread across Calradia dry land wilds
         val banditSpots = listOf(
-            470f to 480f, 940f to 420f, 1180f to 1020f, 1560f to 620f,
-            1520f to 1040f, 700f to 1140f, 1940f to 960f, 1300f to 360f
+            620f to 550f, 890f to 680f, 1180f to 360f, 1460f to 660f,
+            1650f to 1010f, 1980f to 750f, 2240f to 850f, 2490f to 650f,
+            2850f to 550f, 2940f to 960f, 1250f to 1880f, 1780f to 1960f,
+            2360f to 1840f, 700f to 1250f
         )
-        banditSpots.forEachIndexed { idx, (bx, by) ->
+        banditSpots.forEachIndexed { idx, (rawBx, rawBy) ->
+            val (bx, by) = CalradiaNavGraph.clampToNearestLand(rawBx, rawBy)
+            val (tx, ty) = CalradiaNavGraph.clampToNearestLand(bx + 85f, by - 55f)
             val looterCount = 7 + (idx % 5) * 2
             val raiderCount = 2 + (idx % 4)
+            val banditName = when {
+                by < 440f -> "Sea Raiders"
+                by > 1650f -> "Desert Bandits"
+                bx > 2550f -> "Steppe Marauders"
+                bx in 900f..1350f -> "Forest Bandits"
+                else -> "Mountain Looters"
+            }
             list.add(
                 WorldParty(
                     id = "bandit_$idx",
-                    name = if (idx % 2 == 0) "Forest Looters" else "Steppe Marauders",
+                    name = banditName,
                     type = WorldPartyType.BANDIT,
                     factionId = null,
                     x = bx,
                     y = by,
-                    targetX = bx + 90f,
-                    targetY = by - 60f,
+                    targetX = tx,
+                    targetY = ty,
                     troops = listOf(
                         PartyTroopStack("bandit_looter", looterCount),
                         PartyTroopStack("bandit_raider", raiderCount)
                     ),
                     gold = 160 + idx * 45,
-                    speed = 74f,
+                    speed = 80f,
                     aiState = PartyAiState.RAID
                 )
             )

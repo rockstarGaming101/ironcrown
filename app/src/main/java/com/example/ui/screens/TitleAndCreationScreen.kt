@@ -34,6 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.audio.SoundManager
 import com.example.data.local.CampaignSaveEntity
 import com.example.model.BannerSigil
 import com.example.model.CultureId
@@ -176,13 +177,19 @@ fun TitleScreen(
                                     )
                                 }
                                 IconButton(
-                                    onClick = { onLoadCampaign(save.saveId) },
+                                    onClick = {
+                                        SoundManager.playUiClick()
+                                        onLoadCampaign(save.saveId)
+                                    },
                                     modifier = Modifier.minimumInteractiveComponentSize()
                                 ) {
                                     Icon(Icons.Default.PlayArrow, contentDescription = "Resume Campaign", tint = ForestEmerald)
                                 }
                                 IconButton(
-                                    onClick = { onDeleteCampaign(save.saveId) },
+                                    onClick = {
+                                        SoundManager.playUiClick()
+                                        onDeleteCampaign(save.saveId)
+                                    },
                                     modifier = Modifier.minimumInteractiveComponentSize()
                                 ) {
                                     Icon(Icons.Default.Delete, contentDescription = "Delete Save", tint = CrimsonBanner)
@@ -284,7 +291,10 @@ fun CharacterCreationScreen(
                         val active = sigil == selectedSigil
                         FilterChip(
                             selected = active,
-                            onClick = { selectedSigil = sigil },
+                            onClick = {
+                                SoundManager.playUiClick()
+                                selectedSigil = sigil
+                            },
                             label = { Text(sigil.label) }
                         )
                     }
@@ -299,7 +309,10 @@ fun CharacterCreationScreen(
                                 .clip(CircleShape)
                                 .background(Color(hex))
                                 .border(if (active) 3.dp else 1.dp, if (active) PaleGold else IronBorder, CircleShape)
-                                .clickable { selectedColor = hex }
+                                .clickable {
+                                    SoundManager.playUiClick()
+                                    selectedColor = hex
+                                }
                         )
                     }
                 }
@@ -313,6 +326,7 @@ fun CharacterCreationScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable {
+                            SoundManager.playUiClick()
                             selectedCulture = culture
                             selectedColor = culture.colorHex
                         },
@@ -346,7 +360,10 @@ fun CharacterCreationScreen(
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { selectedBackground = bg },
+                        .clickable {
+                            SoundManager.playUiClick()
+                            selectedBackground = bg
+                        },
                     shape = RoundedCornerShape(10.dp),
                     color = if (selected) WornLeather else SmokedBronze,
                     border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) BurnishedGold else IronBorder)

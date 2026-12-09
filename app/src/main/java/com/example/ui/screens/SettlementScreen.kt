@@ -18,6 +18,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import com.example.R
+import com.example.audio.SoundManager
 import com.example.data.WorldCatalog
 import com.example.engine.CampaignEngine
 import com.example.engine.EconomyEngine
@@ -131,7 +138,10 @@ fun SettlementScreen(
                     tabs.forEachIndexed { idx, title ->
                         Tab(
                             selected = selectedTab == idx,
-                            onClick = { selectedTab = idx },
+                            onClick = {
+                                SoundManager.playTabSwitch()
+                                selectedTab = idx
+                            },
                             text = { Text(title, maxLines = 1, style = MaterialTheme.typography.labelLarge) }
                         )
                     }
@@ -179,13 +189,19 @@ private fun MarketTab(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(
                     selected = !showGear,
-                    onClick = { showGear = false },
+                    onClick = {
+                        SoundManager.playTabSwitch()
+                        showGear = false
+                    },
                     label = { Text("Trade Goods") }
                 )
                 if (settlement.type != SettlementType.VILLAGE) {
                     FilterChip(
                         selected = showGear,
-                        onClick = { showGear = true },
+                        onClick = {
+                            SoundManager.playTabSwitch()
+                            showGear = true
+                        },
                         label = { Text("Armory & Stables") }
                     )
                 }
@@ -395,9 +411,16 @@ private fun TavernTab(
     onHireCompanion: (String, String) -> Unit,
     onRansomPrisoners: () -> Unit
 ) {
+    val localIds = settlement.tavernCompanionIds.toSet()
     val companionsHere = settlement.tavernCompanionIds.mapNotNull { id ->
-        WorldCatalog.companions.firstOrNull { it.id == id }
-    }
+        WorldCatalog.findCommander(campaign, id)
+    }.filter { it.id !in campaign.clan.companionIds }
+    val remoteAvailable = if (settlement.type == SettlementType.TOWN) {
+        WorldCatalog.companions
+            .filter { it.id !in localIds && it.id !in campaign.clan.companionIds }
+            .sortedByDescending { it.culture == settlement.culture }
+            .take(4)
+    } else emptyList()
     val prisonerCount = CampaignEngine.totalPrisonerSize(campaign.playerPrisoners)
 
     LazyColumn(
@@ -405,6 +428,19 @@ private fun TavernTab(
         verticalArrangement = Arrangement.spacedBy(10.dp),
         modifier = Modifier.fillMaxSize()
     ) {
+        item {
+            Image(
+                painter = painterResource(id = R.drawable.img_tavern_hall_1796799554727),
+                contentDescription = "${settlement.name} Tavern Hall",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(130.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .border(1.5.dp, IronBorder, RoundedCornerShape(10.dp))
+            )
+        }
+
         if (settlement.type == SettlementType.TOWN) {
             item {
                 WarPanelCard(modifier = Modifier.fillMaxWidth()) {
@@ -426,34 +462,55 @@ private fun TavernTab(
         }
 
         item {
-            Text("COMPANIONS & HEROES", style = MaterialTheme.typography.labelLarge, color = BurnishedGold)
+            Text(
+                "RECRUIT NPC COMMANDERS (${campaign.clan.companionIds.size}/${CampaignEngine.maxCompanionLimit(campaign)})",
+                style = MaterialTheme.typography.labelLarge,
+                color = BurnishedGold
+            )
         }
 
-        if (companionsHere.isEmpty()) {
+        val allShown = companionsHere + remoteAvailable
+        if (allShown.isEmpty()) {
             item {
                 WarPanelCard(modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        if (settlement.type == SettlementType.TOWN) "No wandering companions currently resting in this tavern."
-                        else "Visit a major Town Tavern to recruit named Companions and ransom prisoners.",
+                        if (settlement.type == SettlementType.TOWN) "All available tavern commanders have already sworn to your banner."
+                        else "Visit a major Town Tavern to recruit named NPC Commanders and ransom prisoners.",
                         color = AgedScroll
                     )
                 }
             }
         } else {
-            items(companionsHere, key = { it.id }) { comp ->
-                WarPanelCard(modifier = Modifier.fillMaxWidth()) {
+            items(allShown, key = { it.id }) { comp ->
+                val isLocal = comp.id in localIds || comp.homeTownId == settlement.id
+                val cost = if (isLocal) comp.hireCost else comp.hireCost + 120
+                WarPanelCard(modifier = Modifier.fillMaxWidth(), borderColor = if (isLocal) BurnishedGold else IronBorder) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Image(
+                                painter = painterResource(id = R.drawable.img_warlord_portrait_1796799554652),
+                                contentDescription = comp.name,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .border(1.dp, BurnishedGold, RoundedCornerShape(8.dp))
+                            )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text("${comp.name} ${comp.epithet}", style = MaterialTheme.typography.titleLarge, color = PaleGold)
-                                Text(comp.culture.displayName, style = MaterialTheme.typography.labelMedium, color = BurnishedGold)
+                                Text(
+                                    "${comp.culture.displayName} • ${comp.specialty.label} Captain${if (!isLocal) " (Courier Summon)" else ""}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = BurnishedGold
+                                )
                             }
                             Button(
                                 onClick = { onHireCompanion(settlement.id, comp.id) },
-                                enabled = campaign.playerGold >= comp.hireCost,
-                                colors = ButtonDefaults.buttonColors(containerColor = ForestEmerald)
+                                enabled = campaign.playerGold >= cost,
+                                colors = ButtonDefaults.buttonColors(containerColor = ForestEmerald),
+                                modifier = Modifier.testTag("hire_commander_${comp.id}")
                             ) {
-                                Text("Hire ${comp.hireCost}g")
+                                Text("Hire ${cost}g")
                             }
                         }
                         Text(comp.bio, style = MaterialTheme.typography.bodyLarge, color = WarmParchment)
@@ -501,7 +558,10 @@ private fun KeepAndArenaTab(
                             )
                         }
                         Button(
-                            onClick = { onStartTournament(settlement.id) },
+                            onClick = {
+                                SoundManager.playUiClick()
+                                onStartTournament(settlement.id)
+                            },
                             colors = ButtonDefaults.buttonColors(containerColor = CrimsonBanner),
                             modifier = Modifier.testTag("enter_tournament_button")
                         ) {
@@ -537,7 +597,10 @@ private fun KeepAndArenaTab(
                 } else {
                     Text("Speak with local notables for paid contracts.", style = MaterialTheme.typography.bodyMedium, color = AgedScroll)
                     Spacer(Modifier.height(6.dp))
-                    OutlinedButton(onClick = { onAcceptQuest(settlement.id) }) {
+                    OutlinedButton(onClick = {
+                        SoundManager.playUiClick()
+                        onAcceptQuest(settlement.id)
+                    }) {
                         Text("Request Contract", color = BurnishedGold)
                     }
                 }

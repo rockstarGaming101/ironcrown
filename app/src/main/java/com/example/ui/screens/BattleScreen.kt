@@ -26,6 +26,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
@@ -35,9 +37,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.rememberTextMeasurer
+import com.example.audio.SoundManager
 import com.example.model.*
 import com.example.ui.theme.*
 import kotlin.math.*
+import kotlin.random.Random
 
 @Composable
 fun BattleScreen(
@@ -45,11 +50,15 @@ fun BattleScreen(
     lastResult: BattleResult?,
     onJoystickMove: (Float, Float) -> Unit,
     onAttack: () -> Unit,
+    onPowerStrike: () -> Unit,
     onSetBlocking: (Boolean) -> Unit,
     onRally: () -> Unit,
     onSelectFormation: (FormationSelection) -> Unit,
     onIssueOrder: (FormationOrder) -> Unit,
     onTapBattlefield: (Float, Float) -> Unit,
+    onApplyPreset: (TacticalPreset) -> Unit,
+    onBeginBattle: () -> Unit,
+    onSkipDeployment: () -> Unit,
     onToggleSpeed: () -> Unit,
     onRetreat: () -> Unit,
     onDismissResult: () -> Unit
@@ -60,6 +69,7 @@ fun BattleScreen(
 
     var canvasSize by remember { mutableStateOf(IntSize(1080, 900)) }
     val hero = battle.heroUnit
+    val textMeasurer = rememberTextMeasurer()
 
     Box(
         modifier = Modifier
@@ -91,12 +101,31 @@ fun BattleScreen(
                             maxLines = 1
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            OutlinedButton(
-                                onClick = onToggleSpeed,
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                                modifier = Modifier.height(32.dp)
-                            ) {
-                                Text("${battle.battleSpeed}x", color = BurnishedGold, style = MaterialTheme.typography.labelMedium)
+                            if (battle.isDeploymentPhase) {
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = BurnishedGold.copy(alpha = 0.22f),
+                                    border = BorderStroke(1.dp, BurnishedGold)
+                                ) {
+                                    Text(
+                                        "TACTICS SETUP",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = BurnishedGold,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+                            } else {
+                                OutlinedButton(
+                                    onClick = {
+                                        SoundManager.playUiClick()
+                                        onToggleSpeed()
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                    modifier = Modifier.height(32.dp)
+                                ) {
+                                    Text("${battle.battleSpeed}x", color = BurnishedGold, style = MaterialTheme.typography.labelMedium)
+                                }
                             }
                             TextButton(
                                 onClick = onRetreat,
@@ -176,7 +205,10 @@ fun BattleScreen(
                         val active = sel == battle.selectedFormation
                         FilterChip(
                             selected = active,
-                            onClick = { onSelectFormation(sel) },
+                            onClick = {
+                                SoundManager.playUiClick()
+                                onSelectFormation(sel)
+                            },
                             label = { Text(sel.label, style = MaterialTheme.typography.labelSmall) },
                             modifier = Modifier.height(30.dp)
                         )
@@ -239,16 +271,20 @@ fun BattleScreen(
                     val scale = min(size.width / battle.arenaWidth, size.height / battle.arenaHeight)
                     val offsetX = (size.width - battle.arenaWidth * scale) / 2f
                     val offsetY = (size.height - battle.arenaHeight * scale) / 2f
+                    val shakeAmp = if (battle.screenShakeTimer > 0f) (battle.screenShakeTimer * 28f).coerceAtMost(9f) else 0f
+                    val shakeX = if (shakeAmp > 0f) (Random.nextFloat() * 2f - 1f) * shakeAmp else 0f
+                    val shakeY = if (shakeAmp > 0f) (Random.nextFloat() * 2f - 1f) * shakeAmp else 0f
 
                     withTransform({
-                        translate(left = offsetX, top = offsetY)
+                        translate(left = offsetX + shakeX, top = offsetY + shakeY)
                         scale(scaleX = scale, scaleY = scale, pivot = Offset.Zero)
                     }) {
-                        drawBattlefieldGround(battle)
-                        drawHoldFlags(battle)
-                        drawObstaclesAndSiege(battle)
-                        drawBattleUnits(battle)
-                        drawProjectiles(battle.projectiles)
+                        drawBattleGroundDetailed(battle)
+                        drawHoldFlagsDetailed(battle)
+                        drawObstaclesAndSiegeDetailed(battle)
+                        drawBattleUnitsDetailed(battle)
+                        drawBattleProjectilesDetailed(battle.projectiles)
+                        drawBattleParticlesAndPops(battle.particles, battle.damagePops, textMeasurer)
                     }
                 }
 
@@ -268,79 +304,159 @@ fun BattleScreen(
                     }
                 }
 
-                // Virtual Thumbstick (Bottom-Left) + Combat Controls (Bottom-Right)
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .windowInsetsPadding(WindowInsets.navigationBars)
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Bottom
-                ) {
-                    VirtualJoystick(
-                        onMove = onJoystickMove,
-                        modifier = Modifier.testTag("battle_joystick")
-                    )
-
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.Bottom
+                if (battle.isDeploymentPhase) {
+                    // Pre-Battle Tactical Deployment Panel
+                    Surface(
+                        color = ForgedIron.copy(alpha = 0.94f),
+                        border = BorderStroke(1.5.dp, BurnishedGold),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .windowInsetsPadding(WindowInsets.navigationBars)
+                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                            .testTag("deployment_panel")
                     ) {
-                        // Rally Horn Button
-                        val rallyReady = battle.rallyCooldown <= 0f
-                        Box(
-                            modifier = Modifier
-                                .size(54.dp)
-                                .clip(CircleShape)
-                                .background(if (rallyReady) AmberTorch.copy(alpha = 0.9f) else SmokedBronze.copy(alpha = 0.8f))
-                                .border(2.dp, if (rallyReady) PaleGold else IronBorder, CircleShape)
-                                .clickable(enabled = rallyReady) { onRally() }
-                                .testTag("battle_rally_button"),
-                            contentAlignment = Alignment.Center
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            if (rallyReady) {
-                                Icon(Icons.Default.Campaign, contentDescription = "Rally Horn", tint = ObsidianNight)
-                            } else {
-                                Text("${battle.rallyCooldown.toInt()}s", style = MaterialTheme.typography.labelMedium, color = AgedScroll)
-                            }
-                        }
-
-                        // Shield Block Button (Hold or Tap)
-                        Box(
-                            modifier = Modifier
-                                .size(60.dp)
-                                .clip(CircleShape)
-                                .background(if (battle.heroBlocking) RoyalBlue else SmokedBronze.copy(alpha = 0.88f))
-                                .border(2.dp, if (battle.heroBlocking) PaleGold else IronBorder, CircleShape)
-                                .pointerInput(Unit) {
-                                    awaitEachGesture {
-                                        awaitFirstDown()
-                                        onSetBlocking(true)
-                                        do {
-                                            val event = awaitPointerEvent()
-                                        } while (event.changes.any { it.pressed })
-                                        onSetBlocking(false)
+                            Text(
+                                "Tactical Setup: Pick a formation (e.g. Horse Archers) -> choose F6/F7 Flank or tap battlefield to position",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = PaleGold
+                            )
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(TacticalPreset.entries) { preset ->
+                                    OutlinedButton(
+                                        onClick = { onApplyPreset(preset) },
+                                        border = BorderStroke(1.dp, BurnishedGold.copy(alpha = 0.7f)),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                                    ) {
+                                        Text(preset.label, style = MaterialTheme.typography.labelMedium, color = WarmParchment)
                                     }
                                 }
-                                .testTag("battle_block_button"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Default.Shield, contentDescription = "Block with Shield", tint = WarmParchment)
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = onSkipDeployment,
+                                    modifier = Modifier.weight(0.9f).height(48.dp).testTag("skip_deployment_button"),
+                                    border = BorderStroke(1.dp, AgedScroll)
+                                ) {
+                                    Text("Skip Setup", color = AgedScroll, fontWeight = FontWeight.SemiBold)
+                                }
+                                Button(
+                                    onClick = onBeginBattle,
+                                    modifier = Modifier.weight(1.3f).height(48.dp).testTag("begin_battle_button"),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = CrimsonBanner,
+                                        contentColor = PaleGold
+                                    )
+                                ) {
+                                    Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Begin Battle!", fontWeight = FontWeight.Bold)
+                                }
+                            }
                         }
+                    }
+                } else {
+                    // Virtual Thumbstick (Bottom-Left) + Combat Controls (Bottom-Right)
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .windowInsetsPadding(WindowInsets.navigationBars)
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Bottom
+                    ) {
+                        VirtualJoystick(
+                            onMove = onJoystickMove,
+                            modifier = Modifier.testTag("battle_joystick")
+                        )
 
-                        // Strike / Shoot Button
-                        Box(
-                            modifier = Modifier
-                                .size(72.dp)
-                                .clip(CircleShape)
-                                .background(CrimsonBanner.copy(alpha = 0.94f))
-                                .border(2.5.dp, BurnishedGold, CircleShape)
-                                .clickable { onAttack() }
-                                .testTag("battle_attack_button"),
-                            contentAlignment = Alignment.Center
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.Bottom
                         ) {
-                            Text("STRIKE", style = MaterialTheme.typography.labelLarge, color = PaleGold, fontWeight = FontWeight.Bold)
+                            // Rally Horn Button
+                            val rallyReady = battle.rallyCooldown <= 0f
+                            Box(
+                                modifier = Modifier
+                                    .size(50.dp)
+                                    .clip(CircleShape)
+                                    .background(if (rallyReady) AmberTorch.copy(alpha = 0.9f) else SmokedBronze.copy(alpha = 0.8f))
+                                    .border(2.dp, if (rallyReady) PaleGold else IronBorder, CircleShape)
+                                    .clickable(enabled = rallyReady) { onRally() }
+                                    .testTag("battle_rally_button"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (rallyReady) {
+                                    Icon(Icons.Default.Campaign, contentDescription = "Rally Horn", tint = ObsidianNight)
+                                } else {
+                                    Text("${battle.rallyCooldown.toInt()}s", style = MaterialTheme.typography.labelMedium, color = AgedScroll)
+                                }
+                            }
+
+                            // Shield Bash / Power Cleave Ability Button
+                            val specialReady = battle.heroSpecialCooldown <= 0f
+                            Box(
+                                modifier = Modifier
+                                    .size(56.dp)
+                                    .clip(CircleShape)
+                                    .background(if (specialReady) BurnishedGold.copy(alpha = 0.94f) else SmokedBronze.copy(alpha = 0.8f))
+                                    .border(2.dp, if (specialReady) PaleGold else IronBorder, CircleShape)
+                                    .clickable(enabled = specialReady) { onPowerStrike() }
+                                    .testTag("battle_special_button"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (specialReady) {
+                                    Text("BASH", style = MaterialTheme.typography.labelMedium, color = ObsidianNight, fontWeight = FontWeight.ExtraBold)
+                                } else {
+                                    Text("${battle.heroSpecialCooldown.toInt()}s", style = MaterialTheme.typography.labelMedium, color = AgedScroll)
+                                }
+                            }
+
+                            // Shield Block Button (Hold or Tap)
+                            Box(
+                                modifier = Modifier
+                                    .size(58.dp)
+                                    .clip(CircleShape)
+                                    .background(if (battle.heroBlocking) RoyalBlue else SmokedBronze.copy(alpha = 0.88f))
+                                    .border(2.dp, if (battle.heroBlocking) PaleGold else IronBorder, CircleShape)
+                                    .pointerInput(Unit) {
+                                        awaitEachGesture {
+                                            awaitFirstDown()
+                                            onSetBlocking(true)
+                                            do {
+                                                val event = awaitPointerEvent()
+                                            } while (event.changes.any { it.pressed })
+                                            onSetBlocking(false)
+                                        }
+                                    }
+                                    .testTag("battle_block_button"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Default.Shield, contentDescription = "Block with Shield", tint = WarmParchment)
+                            }
+
+                            // Strike / Shoot Button
+                            Box(
+                                modifier = Modifier
+                                    .size(72.dp)
+                                    .clip(CircleShape)
+                                    .background(CrimsonBanner.copy(alpha = 0.94f))
+                                    .border(2.5.dp, BurnishedGold, CircleShape)
+                                    .clickable { onAttack() }
+                                    .testTag("battle_attack_button"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text("STRIKE", style = MaterialTheme.typography.labelLarge, color = PaleGold, fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
                 }
@@ -401,188 +517,3 @@ private fun VirtualJoystick(
     }
 }
 
-private fun DrawScope.drawBattlefieldGround(battle: BattleState) {
-    val bg = when (battle.battleType) {
-        BattleType.TOURNAMENT -> Color(0xFF6B5B45)
-        BattleType.SIEGE_ASSAULT -> Color(0xFF3E4A36)
-        else -> Color(0xFF33472B)
-    }
-    drawRect(color = bg, topLeft = Offset.Zero, size = Size(battle.arenaWidth, battle.arenaHeight))
-
-    // Subtle tactical grid lines
-    val gridColor = Color.White.copy(alpha = 0.05f)
-    for (x in 0..battle.arenaWidth.toInt() step 200) {
-        drawLine(gridColor, Offset(x.toFloat(), 0f), Offset(x.toFloat(), battle.arenaHeight), strokeWidth = 2f)
-    }
-    for (y in 0..battle.arenaHeight.toInt() step 200) {
-        drawLine(gridColor, Offset(0f, y.toFloat()), Offset(battle.arenaWidth, y.toFloat()), strokeWidth = 2f)
-    }
-
-    drawRect(
-        color = BurnishedGold.copy(alpha = 0.55f),
-        topLeft = Offset.Zero,
-        size = Size(battle.arenaWidth, battle.arenaHeight),
-        style = Stroke(width = 6f)
-    )
-}
-
-private fun DrawScope.drawHoldFlags(battle: BattleState) {
-    battle.holdPoints.forEach { (formation, pos) ->
-        val ord = battle.orders[formation]
-        if (ord == FormationOrder.HOLD_POSITION || ord == FormationOrder.SHIELD_WALL) {
-            drawCircle(
-                color = PaleGold.copy(alpha = 0.35f),
-                radius = 18f,
-                center = Offset(pos.first, pos.second),
-                style = Stroke(width = 3f)
-            )
-            drawLine(
-                color = PaleGold,
-                start = Offset(pos.first, pos.second),
-                end = Offset(pos.first, pos.second - 28f),
-                strokeWidth = 3f
-            )
-        }
-    }
-}
-
-private fun DrawScope.drawObstaclesAndSiege(battle: BattleState) {
-    battle.obstacles.forEach { obs ->
-        when (obs.kind) {
-            ObstacleKind.TREE -> {
-                drawCircle(color = Color(0xFF1B3318), radius = obs.radius + 4f, center = Offset(obs.x, obs.y))
-                drawCircle(color = Color(0xFF2E5426), radius = obs.radius, center = Offset(obs.x, obs.y))
-            }
-            ObstacleKind.ROCK -> {
-                drawCircle(color = Color(0xFF59544E), radius = obs.radius, center = Offset(obs.x, obs.y))
-            }
-            ObstacleKind.CASTLE_WALL -> {
-                drawRect(
-                    color = Color(0xFF6B655D),
-                    topLeft = Offset(obs.x - obs.radius, obs.y - 22f),
-                    size = Size(obs.radius * 2f, 44f)
-                )
-                drawRect(
-                    color = Color(0xFF3A3530),
-                    topLeft = Offset(obs.x - obs.radius, obs.y - 22f),
-                    size = Size(obs.radius * 2f, 44f),
-                    style = Stroke(width = 3f)
-                )
-            }
-            else -> {}
-        }
-    }
-
-    battle.siegeGate?.let { gate ->
-        val left = gate.x - gate.width / 2f
-        if (!gate.isBreached) {
-            drawRect(
-                color = Color(0xFF5A3921),
-                topLeft = Offset(left, gate.y - 16f),
-                size = Size(gate.width, 32f)
-            )
-            // Gate HP bar
-            val pct = (gate.hp / gate.maxHp).coerceIn(0f, 1f)
-            drawRect(color = ObsidianNight, topLeft = Offset(left, gate.y - 28f), size = Size(gate.width, 7f))
-            drawRect(color = AmberTorch, topLeft = Offset(left, gate.y - 28f), size = Size(gate.width * pct, 7f))
-        } else {
-            drawRect(
-                color = Color(0xFF2B1E14).copy(alpha = 0.5f),
-                topLeft = Offset(left, gate.y - 12f),
-                size = Size(gate.width, 24f)
-            )
-        }
-    }
-}
-
-private fun DrawScope.drawBattleUnits(battle: BattleState) {
-    battle.units.forEach { u ->
-        if (!u.alive) return@forEach
-
-        val baseColor = if (u.hitFlashTimer > 0f) Color.White else Color(u.colorHex)
-        val radius = when {
-            u.isHero -> 17f
-            u.isCompanion -> 14f
-            u.isMounted -> 14f
-            else -> 11f
-        }
-
-        // Hero aura
-        if (u.isHero) {
-            drawCircle(color = PaleGold.copy(alpha = 0.35f), radius = radius + 9f, center = Offset(u.x, u.y))
-        }
-
-        // Mounted horse oval
-        if (u.isMounted) {
-            withTransform({
-                rotate(degrees = Math.toDegrees(u.facingAngle.toDouble()).toFloat(), pivot = Offset(u.x, u.y))
-            }) {
-                drawOval(
-                    color = Color(0xFF4F3421),
-                    topLeft = Offset(u.x - 18f, u.y - 9f),
-                    size = Size(36f, 18f)
-                )
-            }
-        }
-
-        // Soldier body
-        drawCircle(color = ObsidianNight, radius = radius + 2.5f, center = Offset(u.x, u.y))
-        drawCircle(color = baseColor, radius = radius, center = Offset(u.x, u.y))
-
-        // Role marker
-        if (u.isHero) {
-            drawCircle(color = PaleGold, radius = radius, center = Offset(u.x, u.y), style = Stroke(width = 3f))
-        } else if (u.isRanged) {
-            drawCircle(color = PaleGold, radius = 4f, center = Offset(u.x, u.y))
-        }
-
-        // Shield arc in facing direction
-        if (u.isBlocking || u.hasShield) {
-            val sx = u.x + cos(u.facingAngle) * (radius + 3f)
-            val sy = u.y + sin(u.facingAngle) * (radius + 3f)
-            drawCircle(
-                color = if (u.isBlocking) PaleGold else Color(0xFFB5A894),
-                radius = if (u.isBlocking) 7f else 4f,
-                center = Offset(sx, sy)
-            )
-        }
-
-        // Weapon swing slash arc
-        if (u.swingAnimTimer > 0f && !u.isRanged) {
-            val slashPath = Path().apply {
-                val a1 = u.facingAngle - 0.8f
-                val a2 = u.facingAngle + 0.8f
-                moveTo(u.x + cos(a1) * (radius + 14f), u.y + sin(a1) * (radius + 14f))
-                lineTo(u.x + cos(u.facingAngle) * (radius + 26f), u.y + sin(u.facingAngle) * (radius + 26f))
-                lineTo(u.x + cos(a2) * (radius + 14f), u.y + sin(a2) * (radius + 14f))
-            }
-            drawPath(slashPath, color = PaleGold, style = Stroke(width = 4f))
-        }
-
-        // HP bar if damaged
-        if (u.hp < u.maxHp) {
-            val bw = radius * 2.2f
-            val pct = (u.hp / u.maxHp).coerceIn(0f, 1f)
-            drawRect(color = ObsidianNight, topLeft = Offset(u.x - bw / 2f, u.y - radius - 9f), size = Size(bw, 4f))
-            drawRect(
-                color = if (u.isPlayerTeam) ForestEmerald else CrimsonBanner,
-                topLeft = Offset(u.x - bw / 2f, u.y - radius - 9f),
-                size = Size(bw * pct, 4f)
-            )
-        }
-    }
-}
-
-private fun DrawScope.drawProjectiles(projectiles: List<BattleProjectile>) {
-    projectiles.forEach { p ->
-        val ang = atan2(p.vy, p.vx)
-        val tailX = p.x - cos(ang) * 16f
-        val tailY = p.y - sin(ang) * 16f
-        drawLine(
-            color = if (p.isPlayerTeam) PaleGold else Color(0xFFFF8A75),
-            start = Offset(tailX, tailY),
-            end = Offset(p.x, p.y),
-            strokeWidth = 3f
-        )
-    }
-}

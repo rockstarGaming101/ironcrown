@@ -103,12 +103,18 @@ enum class KingdomPolicy(
 }
 
 enum class WorldPartyType {
-    LORD, CARAVAN, BANDIT
+    LORD, CARAVAN, BANDIT, COMMANDER
 }
 
 enum class PartyAiState {
-    PATROL, MARCH_TO_SIEGE, RAID, TRADE, FLEE, ENGAGE
+    PATROL, MARCH_TO_SIEGE, RAID, TRADE, FLEE, ENGAGE, HUNT_ENEMIES
 }
+
+@JsonClass(generateAdapter = true)
+data class MapWaypoint(
+    val x: Float,
+    val y: Float
+)
 
 enum class QuestType(val label: String) {
     HUNT_BANDITS("Hunt Marauders"),
@@ -176,7 +182,24 @@ data class CompanionHero(
     val tacticsBonus: Int,
     val hireCost: Int,
     val dailyWage: Int,
-    val homeTownId: String
+    val homeTownId: String,
+    val specialty: TroopFormation = TroopFormation.INFANTRY,
+    val isFormerLord: Boolean = false
+)
+
+@JsonClass(generateAdapter = true)
+data class CapturedLord(
+    val id: String,
+    val sourcePartyId: String,
+    val name: String,
+    val factionId: String?,
+    val culture: CultureId,
+    val level: Int,
+    val ransomValue: Int,
+    val capturedDay: Int,
+    val attack: Int = 34,
+    val armor: Int = 26,
+    val maxHp: Int = 145
 )
 
 @JsonClass(generateAdapter = true)
@@ -285,7 +308,12 @@ data class WorldParty(
     val gold: Int,
     val speed: Float,
     val aiState: PartyAiState = PartyAiState.PATROL,
-    val defeatedUntilDay: Int = 0
+    val defeatedUntilDay: Int = 0,
+    val routeWaypoints: List<MapWaypoint> = emptyList(),
+    val commanderId: String? = null,
+    val clashingWithName: String? = null,
+    val clashAnimTicks: Int = 0,
+    val homeCulture: CultureId? = null
 ) {
     val totalHealthy: Int get() = troops.sumOf { it.healthyCount }
     val totalCount: Int get() = troops.sumOf { it.totalCount }
@@ -366,6 +394,7 @@ data class CampaignState(
     val playerY: Float,
     val targetX: Float,
     val targetY: Float,
+    val targetWaypoints: List<MapWaypoint> = emptyList(),
     val targetSettlementId: String? = null,
     val targetPartyId: String? = null,
     val waitingInSettlementId: String? = null,
@@ -373,10 +402,16 @@ data class CampaignState(
     val playerMorale: Int = 65,
     val playerTroops: List<PartyTroopStack>,
     val playerPrisoners: List<PrisonerStack> = emptyList(),
+    val capturedLords: List<CapturedLord> = emptyList(),
     val inventoryGoods: Map<String, Int> = emptyMap(),
     val ownedEquipmentIds: List<String> = listOf("wp_iron_spatha", "ar_padded_gambeson", "sh_oak_kite"),
     val hero: HeroStats,
     val clan: ClanState,
+    val commanderRoles: Map<String, TroopFormation> = emptyMap(),
+    val dispatchedCommanders: Map<String, String> = emptyMap(),
+    val customRecruitedCommanders: List<CompanionHero> = emptyList(),
+    val executedLords: List<String> = emptyList(),
+    val dread: Int = 0,
     val factions: List<Faction>,
     val treaties: List<DiplomaticTreaty> = emptyList(),
     val settlements: List<Settlement>,

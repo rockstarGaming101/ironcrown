@@ -49,7 +49,16 @@ enum class FormationOrder(val label: String, val code: String) {
     FOLLOW_ME("Follow Me", "F2"),
     HOLD_POSITION("Hold Ground", "F3"),
     SHIELD_WALL("Shield Wall", "F4"),
-    SKIRMISH("Skirmish", "F5")
+    SKIRMISH("Skirmish", "F5"),
+    FLANK_LEFT("Flank Left", "F6"),
+    FLANK_RIGHT("Flank Right", "F7")
+}
+
+enum class TacticalPreset(val label: String, val subtitle: String) {
+    BALANCED("Balanced Line", "Shield wall center, archers rear"),
+    HORSE_ARCHER_FLANK("Horse Archer Flank", "Horse archers sweep right, cav left"),
+    HAMMER_AND_ANVIL("Hammer & Anvil", "Infantry pin center, cav flanks"),
+    SHIELD_FORTRESS("Shield Square", "Tight defensive formation")
 }
 
 enum class FormationSelection(val label: String) {
@@ -88,7 +97,27 @@ data class BattleUnit(
     val swingAnimTimer: Float = 0f,
     val hitFlashTimer: Float = 0f,
     val colorHex: Long,
-    val alive: Boolean = true
+    val alive: Boolean = true,
+    val culture: CultureId? = null
+)
+
+data class BattleParticle(
+    val x: Float,
+    val y: Float,
+    val vx: Float,
+    val vy: Float,
+    val colorHex: Long,
+    val radius: Float,
+    val life: Float,
+    val maxLife: Float
+)
+
+data class DamagePop(
+    val text: String,
+    val x: Float,
+    val y: Float,
+    val colorHex: Long,
+    val life: Float = 0.85f
 )
 
 data class BattleProjectile(
@@ -151,7 +180,8 @@ data class BattleResult(
     val renownGained: Int,
     val influenceGained: Int,
     val heroXpGained: Int,
-    val troopXpGained: Int
+    val troopXpGained: Int,
+    val capturedLord: CapturedLord? = null
 )
 
 data class BattleState(
@@ -164,6 +194,8 @@ data class BattleState(
     val arenaHeight: Float = 1000f,
     val units: List<BattleUnit>,
     val projectiles: List<BattleProjectile> = emptyList(),
+    val particles: List<BattleParticle> = emptyList(),
+    val damagePops: List<DamagePop> = emptyList(),
     val obstacles: List<BattleObstacle> = emptyList(),
     val siegeGate: SiegeGateState? = null,
     val orders: Map<TroopFormation, FormationOrder> = TroopFormation.entries.associateWith { FormationOrder.HOLD_POSITION },
@@ -174,8 +206,11 @@ data class BattleState(
     val heroBlocking: Boolean = false,
     val rallyCooldown: Float = 0f,
     val rallyActiveTimer: Float = 0f,
+    val heroSpecialCooldown: Float = 0f,
+    val screenShakeTimer: Float = 0f,
     val battleSpeed: Int = 1,
     val elapsedSeconds: Float = 0f,
+    val isDeploymentPhase: Boolean = false,
     val isFinished: Boolean = false,
     val playerWon: Boolean = false,
     val killFeed: List<String> = emptyList(),

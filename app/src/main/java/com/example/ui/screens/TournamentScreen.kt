@@ -19,6 +19,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import com.example.R
+import com.example.audio.SoundManager
 import com.example.data.WorldCatalog
 import com.example.model.CampaignState
 import com.example.model.TournamentSession
@@ -69,6 +76,17 @@ fun TournamentScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            Image(
+                painter = painterResource(id = R.drawable.img_tournament_arena_1796799555640),
+                contentDescription = "${session.townName} Arena",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(135.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .border(1.5.dp, BurnishedGold, RoundedCornerShape(10.dp))
+            )
+
             // Bracket Progress
             WarPanelCard(modifier = Modifier.fillMaxWidth(), borderColor = BurnishedGold) {
                 Row(
@@ -193,7 +211,10 @@ fun TournamentScreen(
                                 val selected = session.currentBet == bet
                                 FilterChip(
                                     selected = selected,
-                                    onClick = { onSetBet(bet) },
+                                    onClick = {
+                                        SoundManager.playUiClick()
+                                        onSetBet(bet)
+                                    },
                                     enabled = campaign.playerGold >= bet,
                                     label = { Text(if (bet == 0) "No Bet" else "${bet}g") }
                                 )

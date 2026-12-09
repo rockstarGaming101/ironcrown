@@ -3,13 +3,16 @@ package com.example.ui.viewmodel
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.audio.MusicMode
 import com.example.audio.SoundManager
+import com.example.data.CalradiaNavGraph
 import com.example.data.WorldCatalog
 import com.example.data.local.CampaignDatabase
 import com.example.data.local.CampaignRepository
 import com.example.data.local.CampaignSaveEntity
 import com.example.engine.BattleEngine
 import com.example.engine.CampaignEngine
+import com.example.engine.CommanderAndPrisonerEngine
 import com.example.engine.DiplomacyEngine
 import com.example.engine.EconomyEngine
 import com.example.model.*
@@ -59,12 +62,30 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     private var battleLoopJob: Job? = null
     private var lastAutoSaveDay: Int = 0
 
+    @Volatile
+    private var mapJoystickDx: Float = 0f
+
+    @Volatile
+    private var mapJoystickDy: Float = 0f
+
+    private var pendingPartyIntent: String? = null
+    private var pendingIntentPartyId: String? = null
+
     init {
+        SoundManager.setMusicMode(MusicMode.TITLE)
         viewModelScope.launch {
             repository.savedCampaigns.collect { saves ->
                 _uiState.update { it.copy(savedCampaigns = saves) }
             }
         }
+    }
+
+    fun playUiClick() {
+        SoundManager.playUiClick()
+    }
+
+    fun playTabSwitch() {
+        SoundManager.playTabSwitch()
     }
 
     fun clearStatusMessage() {
@@ -84,8 +105,12 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun goToTitle() {
+        SoundManager.playUiClick()
+        SoundManager.setMusicMode(MusicMode.TITLE)
         stopCampaignLoop()
         stopBattleLoop()
+        mapJoystickDx = 0f
+        mapJoystickDy = 0f
         _uiState.update {
             it.copy(
                 screen = AppScreen.TITLE,
@@ -99,6 +124,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openCharacterCreation() {
+        SoundManager.playUiClick()
         _uiState.update { it.copy(screen = AppScreen.CHARACTER_CREATION) }
     }
 
@@ -122,6 +148,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         )
         SoundManager.isMuted = initial.soundMuted
         SoundManager.playWarHorn()
+        SoundManager.setMusicMode(MusicMode.CAMPAIGN)
         lastAutoSaveDay = initial.day
         _uiState.update {
             it.copy(
@@ -144,6 +171,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             val loaded = repository.loadCampaign(saveId)
             if (loaded != null) {
                 SoundManager.isMuted = loaded.soundMuted
+                SoundManager.playUiClick()
+                SoundManager.setMusicMode(MusicMode.CAMPAIGN)
                 lastAutoSaveDay = loaded.day
                 _uiState.update {
                     it.copy(
@@ -195,6 +224,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     // ---- Campaign Map Controls ----
 
     fun togglePause() {
+        SoundManager.playUiClick()
         _uiState.update { state ->
             val camp = state.campaign ?: return@update state
             state.copy(campaign = camp.copy(isPaused = !camp.isPaused, waitingInSettlementId = null))
@@ -202,20 +232,61 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setTimeSpeed(speed: Int) {
+        SoundManager.playUiClick()
         _uiState.update { state ->
             val camp = state.campaign ?: return@update state
             state.copy(campaign = camp.copy(timeSpeed = speed, isPaused = false, waitingInSettlementId = null))
         }
     }
 
-    fun marchToPoint(x: Float, y: Float) {
+    fun updateMapJoystick(dx: Float, dy: Float) {
+        mapJoystickDx = dx
+        mapJoystickDy = dy
+        val mag = hypot(dx, dy)
         _uiState.update { state ->
             val camp = state.campaign ?: return@update state
+            if (mag > 0.12f) {
+                pendingPartyIntent = null
+                pendingIntentPartyId = null
+                val (tx, ty) = CalradiaNavGraph.stepLandSafe(camp.playerX, camp.playerY, dx * 65f, dy * 65f)
+                state.copy(
+                    selectedPartyId = null,
+                    campaign = camp.copy(
+                        targetX = tx,
+                        targetY = ty,
+                        targetWaypoints = emptyList(),
+                        targetSettlementId = null,
+                        targetPartyId = null,
+                        waitingInSettlementId = null,
+                        isPaused = false
+                    )
+                )
+            } else {
+                state.copy(
+                    campaign = camp.copy(
+                        targetX = camp.playerX,
+                        targetY = camp.playerY,
+                        targetWaypoints = emptyList()
+                    )
+                )
+            }
+        }
+    }
+
+    fun marchToPoint(x: Float, y: Float) {
+        SoundManager.playMapMarch()
+        pendingPartyIntent = null
+        pendingIntentPartyId = null
+        _uiState.update { state ->
+            val camp = state.campaign ?: return@update state
+            val route = CalradiaNavGraph.findLandRoute(camp.playerX, camp.playerY, x, y)
+            val endPt = route.lastOrNull() ?: MapWaypoint(x, y)
             state.copy(
                 selectedPartyId = null,
                 campaign = camp.copy(
-                    targetX = x.coerceIn(40f, WorldCatalog.MAP_WIDTH - 40f),
-                    targetY = y.coerceIn(40f, WorldCatalog.MAP_HEIGHT - 40f),
+                    targetX = endPt.x,
+                    targetY = endPt.y,
+                    targetWaypoints = route,
                     targetSettlementId = null,
                     targetPartyId = null,
                     waitingInSettlementId = null,
@@ -226,21 +297,28 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun marchToSettlement(settlementId: String) {
+        SoundManager.playMapMarch()
+        pendingPartyIntent = null
+        pendingIntentPartyId = null
         _uiState.update { state ->
             val camp = state.campaign ?: return@update state
             val s = camp.settlements.firstOrNull { it.id == settlementId } ?: return@update state
-            if (hypot(camp.playerX - s.x, camp.playerY - s.y) < 38f) {
+            if (hypot(camp.playerX - s.x, camp.playerY - s.y) < 46f) {
+                SoundManager.playTabSwitch()
                 return@update state.copy(
                     screen = AppScreen.SETTLEMENT,
                     activeSettlementId = s.id,
                     campaign = camp.copy(isPaused = true)
                 )
             }
+            val route = CalradiaNavGraph.findLandRoute(camp.playerX, camp.playerY, s.x, s.y)
+            val endPt = route.lastOrNull() ?: MapWaypoint(s.x, s.y)
             state.copy(
                 selectedPartyId = null,
                 campaign = camp.copy(
-                    targetX = s.x,
-                    targetY = s.y,
+                    targetX = endPt.x,
+                    targetY = endPt.y,
+                    targetWaypoints = route,
                     targetSettlementId = s.id,
                     targetPartyId = null,
                     waitingInSettlementId = null,
@@ -250,7 +328,21 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun enterSettlementDirectly(settlementId: String) {
+        SoundManager.playTabSwitch()
+        _uiState.update { state ->
+            val camp = state.campaign ?: return@update state
+            state.copy(
+                screen = AppScreen.SETTLEMENT,
+                activeSettlementId = settlementId,
+                selectedPartyId = null,
+                campaign = camp.copy(isPaused = true)
+            )
+        }
+    }
+
     fun selectOrChaseParty(partyId: String) {
+        SoundManager.playUiClick()
         _uiState.update { state ->
             val camp = state.campaign ?: return@update state
             val p = camp.worldParties.firstOrNull { it.id == partyId } ?: return@update state
@@ -259,18 +351,24 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun clearSelectedParty() {
+        SoundManager.playUiClick()
         _uiState.update { it.copy(selectedPartyId = null) }
     }
 
     fun chaseParty(partyId: String) {
+        SoundManager.playMapMarch()
+        pendingPartyIntent = null
+        pendingIntentPartyId = null
         _uiState.update { state ->
             val camp = state.campaign ?: return@update state
             val p = camp.worldParties.firstOrNull { it.id == partyId } ?: return@update state
+            val route = CalradiaNavGraph.findLandRoute(camp.playerX, camp.playerY, p.x, p.y)
             state.copy(
                 selectedPartyId = null,
                 campaign = camp.copy(
                     targetX = p.x,
                     targetY = p.y,
+                    targetWaypoints = route,
                     targetPartyId = p.id,
                     targetSettlementId = null,
                     waitingInSettlementId = null,
@@ -297,6 +395,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun closeSubScreenToMap() {
+        SoundManager.playUiClick()
+        SoundManager.setMusicMode(MusicMode.CAMPAIGN)
         _uiState.update { state ->
             val camp = state.campaign
             state.copy(
@@ -311,6 +411,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openPartyAndClan(tabIndex: Int = 0) {
+        SoundManager.playTabSwitch()
         _uiState.update { state ->
             val camp = state.campaign ?: return@update state
             state.copy(
@@ -493,25 +594,31 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     fun hireCompanion(settlementId: String, companionId: String) {
         _uiState.update { state ->
             val camp = state.campaign ?: return@update state
-            val comp = WorldCatalog.companions.firstOrNull { it.id == companionId } ?: return@update state
+            val comp = WorldCatalog.findCommander(camp, companionId) ?: return@update state
+            if (companionId in camp.clan.companionIds) {
+                return@update state.copy(statusMessage = "${comp.name} is already under your banner.")
+            }
             val maxCompanions = CampaignEngine.maxCompanionLimit(camp)
             if (camp.clan.companionIds.size >= maxCompanions) {
-                return@update state.copy(statusMessage = "Current limit is $maxCompanions companion(s). Raise Clan Tier or Charisma!")
+                return@update state.copy(statusMessage = "Current limit is $maxCompanions commander(s). Raise Clan Tier or Charisma!")
             }
-            if (camp.playerGold < comp.hireCost) {
-                return@update state.copy(statusMessage = "Need ${comp.hireCost} Denars to hire ${comp.name}.")
+            val isLocal = comp.homeTownId == settlementId ||
+                camp.settlements.firstOrNull { it.id == settlementId }?.tavernCompanionIds?.contains(companionId) == true
+            val cost = if (isLocal) comp.hireCost else comp.hireCost + 120
+            if (camp.playerGold < cost) {
+                return@update state.copy(statusMessage = "Need $cost Denars to hire ${comp.name}.")
             }
             SoundManager.playCoins()
             val nextSettlements = camp.settlements.map { s ->
-                if (s.id == settlementId) s.copy(tavernCompanionIds = s.tavernCompanionIds - companionId) else s
+                s.copy(tavernCompanionIds = s.tavernCompanionIds - companionId)
             }
             state.copy(
                 campaign = camp.copy(
-                    playerGold = camp.playerGold - comp.hireCost,
+                    playerGold = camp.playerGold - cost,
                     settlements = nextSettlements,
                     clan = camp.clan.copy(companionIds = camp.clan.companionIds + companionId)
                 ),
-                statusMessage = "${comp.name} ${comp.epithet} joined your warband!"
+                statusMessage = "${comp.name} ${comp.epithet} joined as an NPC Commander!"
             )
         }
     }
@@ -829,6 +936,57 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    // ---- NPC Commanders & Captured Lords (Bannerlord Strategic Depth) ----
+
+    fun assignFormationCaptain(companionId: String, formation: TroopFormation?) {
+        SoundManager.playOrderDrum()
+        applyCommanderOutcome { CommanderAndPrisonerEngine.assignFormationCaptain(it, companionId, formation) }
+    }
+
+    fun dispatchCommanderParty(companionId: String) {
+        SoundManager.playWarHorn()
+        applyCommanderOutcome { CommanderAndPrisonerEngine.dispatchCommanderParty(it, companionId) }
+    }
+
+    fun recallCommanderParty(companionId: String) {
+        SoundManager.playMapMarch()
+        applyCommanderOutcome { CommanderAndPrisonerEngine.recallCommanderParty(it, companionId) }
+    }
+
+    fun ransomCapturedLord(lordId: String) {
+        SoundManager.playCoins()
+        applyCommanderOutcome { CommanderAndPrisonerEngine.ransomCapturedLord(it, lordId) }
+    }
+
+    fun releaseCapturedLord(lordId: String) {
+        SoundManager.playVictoryFanfare()
+        applyCommanderOutcome { CommanderAndPrisonerEngine.releaseCapturedLord(it, lordId) }
+    }
+
+    fun persuadeCapturedLord(lordId: String) {
+        applyCommanderOutcome {
+            val out = CommanderAndPrisonerEngine.persuadeCapturedLord(it, lordId)
+            if (out.success) SoundManager.playVictoryFanfare() else SoundManager.playUiClick()
+            out
+        }
+    }
+
+    fun executeCapturedLord(lordId: String) {
+        SoundManager.playDefeatToll()
+        applyCommanderOutcome { CommanderAndPrisonerEngine.executeCapturedLord(it, lordId) }
+    }
+
+    private fun applyCommanderOutcome(block: (CampaignState) -> CommanderAndPrisonerEngine.ActionOutcome) {
+        _uiState.update { state ->
+            val camp = state.campaign ?: return@update state
+            val outcome = block(camp)
+            state.copy(
+                campaign = outcome.state,
+                statusMessage = outcome.message
+            )
+        }
+    }
+
     // ---- Bannerlord Multi-Round Arena Tournaments ----
 
     fun openTournamentLobby(settlementId: String) {
@@ -872,6 +1030,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         SoundManager.playWarHorn()
+        SoundManager.setMusicMode(MusicMode.BATTLE)
         val updatedCamp = camp.copy(playerGold = camp.playerGold - session.currentBet)
         val battle = BattleEngine.createTournamentRoundBattle(updatedCamp, session)
         _uiState.update {
@@ -887,6 +1046,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun exitTournamentLobby() {
+        SoundManager.playUiClick()
         val session = _uiState.value.activeTournament
         _uiState.update {
             it.copy(
@@ -923,8 +1083,42 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun engageSelectedWorldParty(partyId: String) {
+        raidOrAttackParty(partyId)
+    }
+
+    fun raidOrAttackParty(partyId: String) {
         val camp = _uiState.value.campaign ?: return
         val p = camp.worldParties.firstOrNull { it.id == partyId } ?: return
+        val dist = hypot(p.x - camp.playerX, p.y - camp.playerY)
+        if (dist > 95f) {
+            SoundManager.playMapMarch()
+            pendingPartyIntent = "RAID"
+            pendingIntentPartyId = p.id
+            val route = CalradiaNavGraph.findLandRoute(camp.playerX, camp.playerY, p.x, p.y)
+            _uiState.update {
+                it.copy(
+                    selectedPartyId = null,
+                    campaign = camp.copy(
+                        targetX = p.x,
+                        targetY = p.y,
+                        targetWaypoints = route,
+                        targetPartyId = p.id,
+                        targetSettlementId = null,
+                        waitingInSettlementId = null,
+                        isPaused = false
+                    ),
+                    statusMessage = "Marching to intercept & engage ${p.name}..."
+                )
+            }
+            return
+        }
+        SoundManager.playWarHorn()
+        val hostile = CampaignEngine.isHostileToFaction(camp, p.factionId)
+        val updatedCamp = if (!hostile && p.factionId != null) {
+            val actDesc = if (p.type == WorldPartyType.CARAVAN) "Raided ${p.name}" else "Attacked ${p.name}"
+            CampaignEngine.applyHostileActOnFaction(camp, p.factionId, actDesc)
+        } else camp
+
         val briefing = BattleBriefing(
             battleType = if (p.type == WorldPartyType.BANDIT) BattleType.BANDIT_AMBUSH else BattleType.FIELD_BATTLE,
             enemyName = p.name,
@@ -933,14 +1127,63 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             enemyFactionId = p.factionId,
             enemyTroops = p.troops,
             enemyTotalPower = CampaignEngine.calculatePartyPower(p.troops),
-            playerTotalPower = CampaignEngine.calculatePartyPower(camp.playerTroops) + CampaignEngine.calculateHeroPower(camp.hero)
+            playerTotalPower = CampaignEngine.calculatePartyPower(updatedCamp.playerTroops) + CampaignEngine.calculateHeroPower(updatedCamp.hero)
         )
-        _uiState.update { it.copy(pendingBriefing = briefing, selectedPartyId = null) }
+        _uiState.update {
+            it.copy(
+                campaign = updatedCamp.copy(isPaused = true),
+                pendingBriefing = briefing,
+                selectedPartyId = null
+            )
+        }
+    }
+
+    fun extortCaravan(partyId: String) {
+        val camp = _uiState.value.campaign ?: return
+        val p = camp.worldParties.firstOrNull { it.id == partyId } ?: return
+        val dist = hypot(p.x - camp.playerX, p.y - camp.playerY)
+        if (dist > 95f) {
+            SoundManager.playMapMarch()
+            pendingPartyIntent = "EXTORT"
+            pendingIntentPartyId = p.id
+            val route = CalradiaNavGraph.findLandRoute(camp.playerX, camp.playerY, p.x, p.y)
+            _uiState.update {
+                it.copy(
+                    selectedPartyId = null,
+                    campaign = camp.copy(
+                        targetX = p.x,
+                        targetY = p.y,
+                        targetWaypoints = route,
+                        targetPartyId = p.id,
+                        targetSettlementId = null,
+                        waitingInSettlementId = null,
+                        isPaused = false
+                    ),
+                    statusMessage = "Pursuing ${p.name} to demand a road toll..."
+                )
+            }
+            return
+        }
+        val outcome = CampaignEngine.extortCaravan(camp, partyId)
+        if (outcome.succeeded) {
+            SoundManager.playCoins()
+        } else {
+            SoundManager.playWarHorn()
+        }
+        _uiState.update {
+            it.copy(
+                campaign = outcome.state,
+                selectedPartyId = null,
+                pendingBriefing = outcome.fallbackBriefing,
+                statusMessage = outcome.message
+            )
+        }
     }
 
     fun launchLiveBattle(briefing: BattleBriefing) {
         val camp = _uiState.value.campaign ?: return
         SoundManager.playWarHorn()
+        SoundManager.setMusicMode(MusicMode.BATTLE)
         val battle = BattleEngine.createBattle(camp.copy(isPaused = true), briefing)
         _uiState.update {
             it.copy(
@@ -973,6 +1216,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun dismissBattleResult() {
+        SoundManager.playUiClick()
+        SoundManager.setMusicMode(MusicMode.CAMPAIGN)
         _uiState.update {
             it.copy(
                 screen = AppScreen.CAMPAIGN_MAP,
@@ -1002,6 +1247,13 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { state ->
             val b = state.activeBattle ?: return@update state
             state.copy(activeBattle = BattleEngine.triggerPlayerAttack(b))
+        }
+    }
+
+    fun playerBattlePowerStrike() {
+        _uiState.update { state ->
+            val b = state.activeBattle ?: return@update state
+            state.copy(activeBattle = BattleEngine.triggerPlayerPowerStrike(b))
         }
     }
 
@@ -1039,22 +1291,37 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         SoundManager.playOrderDrum()
         _uiState.update { state ->
             val b = state.activeBattle ?: return@update state
-            val nextPoints = b.holdPoints.toMutableMap()
-            val nextOrders = b.orders.toMutableMap()
-            val targetFormations = when (b.selectedFormation) {
-                FormationSelection.ALL -> TroopFormation.entries
-                FormationSelection.INFANTRY -> listOf(TroopFormation.INFANTRY)
-                FormationSelection.ARCHERS -> listOf(TroopFormation.ARCHERS)
-                FormationSelection.CAVALRY -> listOf(TroopFormation.CAVALRY)
-                FormationSelection.HORSE_ARCHERS -> listOf(TroopFormation.HORSE_ARCHERS)
-            }
-            targetFormations.forEachIndexed { idx, f ->
-                nextPoints[f] = (arenaX + (idx - 1) * 70f).coerceIn(80f, b.arenaWidth - 80f) to arenaY.coerceIn(80f, b.arenaHeight - 80f)
-                if (nextOrders[f] != FormationOrder.SHIELD_WALL) {
-                    nextOrders[f] = FormationOrder.HOLD_POSITION
-                }
-            }
-            state.copy(activeBattle = b.copy(holdPoints = nextPoints, orders = nextOrders))
+            state.copy(activeBattle = BattleEngine.deployFormationAt(b, b.selectedFormation, arenaX, arenaY))
+        }
+    }
+
+    fun applyBattleTacticalPreset(preset: TacticalPreset) {
+        SoundManager.playOrderDrum()
+        _uiState.update { state ->
+            val b = state.activeBattle ?: return@update state
+            state.copy(activeBattle = BattleEngine.applyTacticalPreset(b, preset))
+        }
+    }
+
+    fun beginBattleDeployment() {
+        SoundManager.playWarHorn()
+        _uiState.update { state ->
+            val b = state.activeBattle ?: return@update state
+            state.copy(
+                activeBattle = b.copy(
+                    isDeploymentPhase = false,
+                    killFeed = (listOf("Armies clash across the field!") + b.killFeed).take(6)
+                )
+            )
+        }
+    }
+
+    fun skipBattleDeployment() {
+        SoundManager.playUiClick()
+        SoundManager.playWarHorn()
+        _uiState.update { state ->
+            val b = state.activeBattle ?: return@update state
+            state.copy(activeBattle = b.copy(isDeploymentPhase = false))
         }
     }
 
@@ -1102,27 +1369,57 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             while (true) {
                 delay(50L)
                 val currentState = _uiState.value
-                val camp = currentState.campaign
+                var camp = currentState.campaign
                 if (currentState.screen == AppScreen.CAMPAIGN_MAP && camp != null && !camp.isPaused && currentState.pendingBriefing == null && currentState.lastBattleResult == null) {
+                    val joyMag = hypot(mapJoystickDx, mapJoystickDy)
+                    if (joyMag > 0.12f) {
+                        val (tx, ty) = CalradiaNavGraph.stepLandSafe(camp.playerX, camp.playerY, mapJoystickDx * 65f, mapJoystickDy * 65f)
+                        camp = camp.copy(
+                            targetX = tx,
+                            targetY = ty,
+                            targetWaypoints = emptyList()
+                        )
+                    }
                     val sim = CampaignEngine.stepCampaign(camp, 0.05f)
                     if (sim.state.day > lastAutoSaveDay && sim.state.day % 3 == 0) {
                         lastAutoSaveDay = sim.state.day
                         viewModelScope.launch { repository.saveCampaign(sim.state) }
                     }
-                    _uiState.update { st ->
-                        if (sim.triggeredEncounter != null) {
-                            st.copy(
-                                campaign = sim.state,
-                                pendingBriefing = sim.triggeredEncounter
-                            )
-                        } else if (sim.arrivedAtSettlementId != null) {
-                            st.copy(
-                                campaign = sim.state,
-                                screen = AppScreen.SETTLEMENT,
-                                activeSettlementId = sim.arrivedAtSettlementId
-                            )
-                        } else {
-                            st.copy(campaign = sim.state)
+                    val arrivedParty = sim.arrivedAtPartyId
+                    if (arrivedParty != null && arrivedParty == pendingIntentPartyId) {
+                        val intent = pendingPartyIntent
+                        pendingPartyIntent = null
+                        pendingIntentPartyId = null
+                        _uiState.update { it.copy(campaign = sim.state) }
+                        if (intent == "RAID") {
+                            raidOrAttackParty(arrivedParty)
+                        } else if (intent == "EXTORT") {
+                            extortCaravan(arrivedParty)
+                        }
+                    } else {
+                        _uiState.update { st ->
+                            if (sim.triggeredEncounter != null) {
+                                SoundManager.playWarHorn()
+                                st.copy(
+                                    campaign = sim.state,
+                                    pendingBriefing = sim.triggeredEncounter
+                                )
+                            } else if (sim.arrivedAtSettlementId != null) {
+                                SoundManager.playTabSwitch()
+                                st.copy(
+                                    campaign = sim.state,
+                                    screen = AppScreen.SETTLEMENT,
+                                    activeSettlementId = sim.arrivedAtSettlementId
+                                )
+                            } else if (arrivedParty != null) {
+                                SoundManager.playUiClick()
+                                st.copy(
+                                    campaign = sim.state,
+                                    selectedPartyId = arrivedParty
+                                )
+                            } else {
+                                st.copy(campaign = sim.state)
+                            }
                         }
                     }
                 }
@@ -1161,6 +1458,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     break
                 }
+                if (b.isDeploymentPhase) continue
                 val stepped = BattleEngine.stepBattle(b, 0.033f)
                 _uiState.update { it.copy(activeBattle = stepped) }
             }
@@ -1172,6 +1470,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             SoundManager.playVictoryFanfare()
             val payout = (session.currentBet * session.betOddsMultiplier).roundToInt()
             val newBetProfit = session.totalBetProfit + payout - session.currentBet
+            SoundManager.setMusicMode(MusicMode.CAMPAIGN)
             if (session.round >= session.maxRounds) {
                 // Crowned Tournament Champion!
                 val alreadyOwned = session.prizeItemId in camp.ownedEquipmentIds
@@ -1232,6 +1531,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             }
         } else {
             SoundManager.playDefeatToll()
+            SoundManager.setMusicMode(MusicMode.CAMPAIGN)
             val nextCamp = camp.copy(hero = camp.hero.copy(fame = camp.hero.fame + 2, xp = camp.hero.xp + 15))
             _uiState.update {
                 it.copy(
