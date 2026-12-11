@@ -2,13 +2,18 @@ package com.example.model
 
 import com.squareup.moshi.JsonClass
 
-enum class CultureId(val displayName: String, val bonusSummary: String, val colorHex: Long) {
-    EMPIRE("Aurelian Empire", "+15% Infantry Armor & +10% Siege Speed", 0xFF7B4E93),
-    VLANDIR("Vlandir Crownlands", "+20% Heavy Cavalry Charge & +10% Battle XP", 0xFFB23A36),
-    STYRGJA("Styrgja Northmen", "+15% Infantry Melee & +20% Snow Speed", 0xFF538E9B),
-    KHUZAAR("Khuzaar Khanate", "+18% Map Speed & +15% Mounted Archery", 0xFF2B8C82),
-    ASARAI("Asarai Sultanate", "+15% Trade Profit & +15% Caravan Income", 0xFFC29B48),
-    BATTANIA("Batannian Highlands", "+20% Archer Damage & +20% Forest Speed", 0xFF3E7D54)
+enum class CultureId(
+    val displayName: String,
+    val bonusSummary: String,
+    val colorHex: Long,
+    val sigil: BannerSigil
+) {
+    EMPIRE("Southern Empire", "+15% Infantry Armor & +10% Siege Speed", 0xFF7B4E93, BannerSigil.CROWN),
+    VLANDIR("Kingdom of Vlandia", "+20% Heavy Cavalry Charge & +10% Battle XP", 0xFFB23A36, BannerSigil.LION),
+    STYRGJA("Principality of Sturgia", "+15% Infantry Melee & +20% Snow Speed", 0xFF538E9B, BannerSigil.AXE),
+    KHUZAAR("Khuzait Khanate", "+18% Map Speed & +15% Mounted Archery", 0xFF2B8C82, BannerSigil.DRAGON),
+    ASARAI("Aserai Sultanate", "+15% Trade Profit & +15% Caravan Income", 0xFFC29B48, BannerSigil.CRESCENT),
+    BATTANIA("High Kingdom of Battania", "+20% Archer Damage & +20% Forest Speed", 0xFF3E7D54, BannerSigil.STAG)
 }
 
 enum class HeroBackground(val title: String, val description: String, val startingGold: Int) {
@@ -39,6 +44,13 @@ enum class EquipmentSlot(val label: String) {
     ARMOR("Armor"),
     SHIELD("Shield"),
     MOUNT("Mount")
+}
+
+enum class WeaponKind(val label: String) {
+    ONE_HANDED("One-Handed"),
+    TWO_HANDED("Two-Handed"),
+    POLEARM("Polearm"),
+    BOW("Warbow")
 }
 
 enum class TradeGoodId(
@@ -120,7 +132,10 @@ enum class QuestType(val label: String) {
     HUNT_BANDITS("Hunt Marauders"),
     DELIVER_GRAIN("Supply Grain"),
     PATROL_AREA("Guard Trade Road"),
-    BOUNTY_LORD("Defeat Enemy Party")
+    BOUNTY_LORD("Defeat Enemy Party"),
+    ESCORT_CARGO("Transport Guild Cargo"),
+    RESCUE_CAPTIVE("Rescue Captive"),
+    AID_IN_WAR("Aid Realm in War")
 }
 
 enum class LogCategory {
@@ -199,7 +214,8 @@ data class CapturedLord(
     val capturedDay: Int,
     val attack: Int = 34,
     val armor: Int = 26,
-    val maxHp: Int = 145
+    val maxHp: Int = 145,
+    val wasRuler: Boolean = false
 )
 
 @JsonClass(generateAdapter = true)
@@ -214,14 +230,17 @@ data class EquipmentItem(
     val range: Float = 45f,
     val price: Int,
     val tier: Int,
-    val description: String
+    val description: String,
+    val weaponKind: WeaponKind = WeaponKind.ONE_HANDED
 )
 
 @JsonClass(generateAdapter = true)
 data class MarketEntry(
     val goodId: TradeGoodId,
     val stock: Int,
-    val price: Int
+    val price: Int,
+    val dailySupply: Int = 0,
+    val dailyDemand: Int = 0
 )
 
 @JsonClass(generateAdapter = true)
@@ -230,7 +249,13 @@ data class Workshop(
     val type: WorkshopType,
     val townId: String,
     val townName: String,
-    val dailyProfit: Int
+    val dailyProfit: Int,
+    val ownerName: String = "Player Clan",
+    val isPlayerOwned: Boolean = true,
+    val storedInput: Int = 0,
+    val storedOutput: Int = 0,
+    val storeOutputInWarehouse: Boolean = false,
+    val haltedReason: String? = null
 )
 
 @JsonClass(generateAdapter = true)
@@ -258,7 +283,9 @@ data class Settlement(
     val isUnderSiege: Boolean = false,
     val besiegerFactionId: String? = null,
     val siegeProgress: Float = 0f,
-    val raidedUntilDay: Int = 0
+    val raidedUntilDay: Int = 0,
+    val workshops: List<Workshop> = emptyList(),
+    val lastSupplyNote: String = ""
 )
 
 @JsonClass(generateAdapter = true)
@@ -313,11 +340,33 @@ data class WorldParty(
     val commanderId: String? = null,
     val clashingWithName: String? = null,
     val clashAnimTicks: Int = 0,
-    val homeCulture: CultureId? = null
+    val homeCulture: CultureId? = null,
+    val isPlayerCaravan: Boolean = false,
+    val caravanId: String? = null,
+    val cargo: Map<String, Int> = emptyMap(),
+    val cargoCostBasis: Int = 0,
+    val originSettlementName: String? = null
 ) {
     val totalHealthy: Int get() = troops.sumOf { it.healthyCount }
     val totalCount: Int get() = troops.sumOf { it.totalCount }
 }
+
+@JsonClass(generateAdapter = true)
+data class PlayerCaravan(
+    val id: String,
+    val partyId: String,
+    val leaderCompanionId: String,
+    val leaderName: String,
+    val isElite: Boolean = false,
+    val formedDay: Int = 1,
+    val originTownId: String,
+    val currentTownId: String,
+    val targetTownId: String,
+    val totalProfitEarned: Int = 0,
+    val lastArrivalProfit: Int = 0,
+    val troopsCount: Int = 30,
+    val isActive: Boolean = true
+)
 
 @JsonClass(generateAdapter = true)
 data class ActiveQuest(
@@ -332,7 +381,11 @@ data class ActiveQuest(
     val progress: Int = 0,
     val rewardGold: Int,
     val rewardRenown: Int,
-    val expiresDay: Int
+    val expiresDay: Int,
+    val giverNobleId: String? = null,
+    val giverNotableName: String? = null,
+    val destinationSettlementId: String? = null,
+    val targetPartyId: String? = null
 )
 
 @JsonClass(generateAdapter = true)
@@ -342,9 +395,32 @@ data class HeroStats(
     val background: HeroBackground,
     val sigil: BannerSigil,
     val bannerColorHex: Long,
+    val age: Int = 22,
+    val isFemale: Boolean = false,
+    val alive: Boolean = true,
+    val deathReason: String? = null,
     val level: Int = 1,
     val xp: Int = 0,
     val skillPoints: Int = 1,
+    val attributePoints: Int = 1,
+    val focusPointsAvailable: Int = 2,
+    val attributes: Map<String, Int> = mapOf(
+        "VIGOR" to 2, "CONTROL" to 2, "ENDURANCE" to 2,
+        "CUNNING" to 2, "SOCIAL" to 2, "INTELLIGENCE" to 2
+    ),
+    val focusPoints: Map<String, Int> = mapOf(
+        "ONE_HANDED" to 1, "RIDING" to 1, "LEADERSHIP" to 1, "CHARM" to 1
+    ),
+    val skillLevels: Map<String, Int> = mapOf(
+        "ONE_HANDED" to 25, "TWO_HANDED" to 15, "POLEARM" to 15,
+        "BOW" to 15, "CROSSBOW" to 10, "THROWING" to 10,
+        "RIDING" to 20, "ATHLETICS" to 20, "SMITHING" to 10,
+        "SCOUTING" to 15, "TACTICS" to 15, "ROGUERY" to 10,
+        "CHARM" to 20, "LEADERSHIP" to 20, "TRADE" to 15,
+        "STEWARD" to 15, "MEDICINE" to 15, "ENGINEERING" to 10
+    ),
+    val skillXp: Map<String, Int> = emptyMap(),
+    val unlockedPerkIds: List<String> = emptyList(),
     val leadership: Int = 1,
     val tactics: Int = 1,
     val steward: Int = 1,
@@ -359,7 +435,8 @@ data class HeroStats(
     val weaponId: String = "wp_iron_spatha",
     val armorId: String = "ar_padded_gambeson",
     val shieldId: String? = "sh_oak_kite",
-    val mountId: String? = null
+    val mountId: String? = null,
+    val bannerSecondaryColorHex: Long = 0xFFD7AF5AL
 )
 
 @JsonClass(generateAdapter = true)
@@ -372,7 +449,20 @@ data class ClanState(
     val allegianceFactionId: String? = null,
     val companionIds: List<String> = emptyList(),
     val workshops: List<Workshop> = emptyList(),
-    val relationWithFactions: Map<String, Int> = emptyMap()
+    val relationWithFactions: Map<String, Int> = emptyMap(),
+    val spouse: HeirMember? = null,
+    val children: List<HeirMember> = emptyList(),
+    val clanRoles: Map<String, String> = emptyMap(), // ClanRole.name -> "HERO" / "SPOUSE" / companionId
+    val spousePregnant: Boolean = false,
+    val pregnancyDueDay: Int = 0,
+    val lastIntimateDay: Int = -30,
+    val caravans: List<PlayerCaravan> = emptyList(),
+    val bannerSecondaryColorHex: Long = 0xFFD7AF5AL,
+    val bannerSigil: BannerSigil? = null,
+    val vassalMerit: Int = 0,
+    val clanFounded: Boolean = false,
+    val siblings: List<HeirMember> = emptyList(),
+    val vassalClansCreated: Int = 0
 )
 
 @JsonClass(generateAdapter = true)
@@ -410,13 +500,28 @@ data class CampaignState(
     val commanderRoles: Map<String, TroopFormation> = emptyMap(),
     val dispatchedCommanders: Map<String, String> = emptyMap(),
     val customRecruitedCommanders: List<CompanionHero> = emptyList(),
+    val dynamicCompanions: List<CompanionHero> = emptyList(),
     val executedLords: List<String> = emptyList(),
     val dread: Int = 0,
+    val nobles: List<NoblePerson> = emptyList(),
+    val story: StoryState = StoryState(),
+    val pendingElection: RoyalElectionState? = null,
+    val battleDeathEnabled: Boolean = true,
     val factions: List<Faction>,
     val treaties: List<DiplomaticTreaty> = emptyList(),
     val settlements: List<Settlement>,
     val worldParties: List<WorldParty>,
     val activeQuests: List<ActiveQuest> = emptyList(),
     val chronicle: List<CampaignLogEntry> = emptyList(),
-    val soundMuted: Boolean = false
-)
+    val soundMuted: Boolean = false,
+    val forgedWeapons: List<EquipmentItem> = emptyList(),
+    val smithing: SmithingState = SmithingState(),
+    val pendingMarriageProposal: IncomingMarriageProposal? = null,
+    val lastWeddingMessage: String? = null,
+    val pendingFiefDistribution: FiefDistributionVote? = null,
+    val pendingCaptivity: PlayerCaptivityState? = null,
+    val pendingRhagaeaLeadershipChoice: Boolean = false,
+    val aiHeldPrisoners: List<AiHeldPrisoner> = emptyList()
+) {
+    val currentYear: Int get() = 1084 + (day - 1) / 84
+}

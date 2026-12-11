@@ -4,14 +4,34 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -19,6 +39,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -26,8 +51,13 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.audio.SoundManager
+import com.example.model.CampaignState
+import com.example.model.CultureId
+import com.example.model.HeirMember
+import com.example.model.IncomingMarriageProposal
+import com.example.ui.components.ClanBannerCustomizerDialog
 import com.example.ui.screens.*
-import com.example.ui.theme.IroncrownTheme
+import com.example.ui.theme.*
 import com.example.ui.viewmodel.AppScreen
 import com.example.ui.viewmodel.GameViewModel
 
@@ -81,9 +111,21 @@ fun IroncrownApp(viewModel: GameViewModel = viewModel()) {
             }
 
             AppScreen.CHARACTER_CREATION -> {
-                CharacterCreationScreen(
+                BannerlordCreationScreen(
                     onBack = viewModel::goToTitle,
-                    onConfirmCreate = viewModel::startNewCampaign
+                    onConfirmCreate = { name, culture, background, sigil, colorHex, stageIds, age, isFemale, skipTutorial ->
+                        viewModel.startNewCampaign(
+                            heroName = name,
+                            culture = culture,
+                            background = background,
+                            sigil = sigil,
+                            bannerColorHex = colorHex,
+                            stageIds = stageIds,
+                            age = age,
+                            isFemale = isFemale,
+                            skipTutorial = skipTutorial
+                        )
+                    }
                 )
             }
 
@@ -115,8 +157,19 @@ fun IroncrownApp(viewModel: GameViewModel = viewModel()) {
                         onSaveCampaign = viewModel::saveCurrentCampaign,
                         onLaunchLiveBattle = viewModel::launchLiveBattle,
                         onAutoResolveBattle = viewModel::autoResolvePendingBattle,
+                        onLaunchSiegeDefense = viewModel::launchSiegeDefense,
+                        onCastRoyalVote = viewModel::castRoyalElectionVote,
+                        onContinueAsHeir = viewModel::continueAsHeir,
+                        onClaimQuest = viewModel::claimQuestReward,
                         onDismissBriefing = viewModel::closeSubScreenToMap,
                         onDismissBattleResult = viewModel::dismissBattleResult,
+                        pendingFocusCoords = uiState.pendingFocusCoords,
+                        onClearFocusCoords = viewModel::clearPendingFocusCoords,
+                        onOpenEncyclopedia = viewModel::openEncyclopedia,
+                        onTalkToParty = viewModel::openConversationWithWorldParty,
+                        onOpenBannerCustomizer = viewModel::openBannerCustomizer,
+                        onSkipTutorial = { viewModel.completeOrSkipTutorial(true) },
+                        onEstablishClan = viewModel::establishClan,
                         onExitToTitle = viewModel::goToTitle
                     )
                 }
@@ -126,6 +179,7 @@ fun IroncrownApp(viewModel: GameViewModel = viewModel()) {
                 val camp = uiState.campaign
                 val sid = uiState.activeSettlementId
                 if (camp != null && sid != null) {
+                    val activeSettlement = camp.settlements.firstOrNull { it.id == sid }
                     SettlementScreen(
                         campaign = camp,
                         settlementId = sid,
@@ -139,12 +193,55 @@ fun IroncrownApp(viewModel: GameViewModel = viewModel()) {
                         onHireCompanion = viewModel::hireCompanion,
                         onRansomPrisoners = viewModel::ransomAllPrisoners,
                         onBuyWorkshop = viewModel::buyWorkshop,
+                        onOpenSmithy = viewModel::openSmithy,
+                        onBuyWorkshopPlot = viewModel::buyWorkshopPlot,
+                        onConvertWorkshopType = viewModel::convertWorkshopType,
+                        onToggleWorkshopWarehouse = viewModel::toggleWorkshopWarehouse,
+                        onDepositWorkshopInput = viewModel::depositWorkshopInput,
+                        onCollectWorkshopOutput = viewModel::collectWorkshopOutput,
+                        onSellWorkshopPlot = viewModel::sellWorkshopPlot,
+                        onFormCaravan = viewModel::formCaravan,
                         onAcceptQuest = viewModel::acceptTownQuest,
+                        onAcceptTypedQuest = viewModel::acceptTypedQuest,
+                        onGatherStoryClue = viewModel::gatherStoryClue,
+                        onOpenProfession = viewModel::openProfessionWork,
                         onClaimQuest = viewModel::claimQuestReward,
                         onStartTournament = viewModel::openTournamentLobby,
                         onJoinMercenary = viewModel::joinFactionAsMercenary,
-                        onSwearVassal = viewModel::swearVassalage
+                        onSwearVassal = viewModel::swearVassalage,
+                        onTalkToNoble = { viewModel.openConversationWithNoble(it) },
+                        onAcceptNotableQuest = viewModel::acceptQuestFromNotable
                     )
+
+                    val prof = uiState.activeProfession
+                    if (prof != null && activeSettlement != null) {
+                        ProfessionWorkDialog(
+                            profession = prof,
+                            settlementName = activeSettlement.name,
+                            campaign = camp,
+                            onDismiss = viewModel::dismissProfessionWork,
+                            onCompleteWork = viewModel::completeProfessionWork,
+                            onStartCargoHaul = {
+                                viewModel.acceptTypedQuest(sid, com.example.model.QuestType.ESCORT_CARGO)
+                            }
+                        )
+                    }
+
+                    val smithySid = uiState.activeSmithySettlementId
+                    if (smithySid != null && activeSettlement != null) {
+                        SmithyDialog(
+                            campaign = camp,
+                            settlementId = smithySid,
+                            settlementName = activeSettlement.name,
+                            lastResultBanner = uiState.lastSmithyResultMessage,
+                            onDismiss = viewModel::dismissSmithy,
+                            onBuySupplies = viewModel::buySmithingSupplies,
+                            onRefine = viewModel::refineSmithingMaterial,
+                            onSmelt = viewModel::smeltWeaponAtSmithy,
+                            onForge = viewModel::forgeWeaponAtSmithy,
+                            onFulfillOrder = viewModel::fulfillSmithingOrder
+                        )
+                    }
                 }
             }
 
@@ -158,7 +255,12 @@ fun IroncrownApp(viewModel: GameViewModel = viewModel()) {
                         onPromoteTroop = viewModel::promoteTroop,
                         onRecruitPrisoner = viewModel::recruitPrisoner,
                         onCheatAddDenars = viewModel::cheatAddDenars,
-                        onUpgradeHeroSkill = viewModel::upgradeHeroSkill,
+                        onInvestAttribute = viewModel::investAttribute,
+                        onInvestFocus = viewModel::investFocus,
+                        onUnlockPerk = viewModel::unlockPerk,
+                        onAssignClanRole = viewModel::assignClanRole,
+                        onSpendIntimateTime = viewModel::spendIntimateTime,
+                        onRecallCaravan = viewModel::recallCaravan,
                         onEquipOwnedGear = viewModel::buyAndEquipItem,
                         onClaimQuest = viewModel::claimQuestReward,
                         onAssignCaptain = viewModel::assignFormationCaptain,
@@ -168,6 +270,9 @@ fun IroncrownApp(viewModel: GameViewModel = viewModel()) {
                         onReleaseLord = viewModel::releaseCapturedLord,
                         onPersuadeLord = viewModel::persuadeCapturedLord,
                         onExecuteLord = viewModel::executeCapturedLord,
+                        onGiftNoble = viewModel::giftNoble,
+                        onProposeMarriage = viewModel::proposeMarriage,
+                        onPersuadeDefection = viewModel::persuadeNobleToDefect,
                         onJoinMercenary = viewModel::joinFactionAsMercenary,
                         onSwearVassal = viewModel::swearVassalage,
                         onDeclareKingdom = viewModel::declareIndependenceOrFoundKingdom,
@@ -177,7 +282,11 @@ fun IroncrownApp(viewModel: GameViewModel = viewModel()) {
                         onProposeTreaty = viewModel::proposeTreatyWithFaction,
                         onRecruitNoble = viewModel::recruitRivalNoble,
                         onTogglePolicy = viewModel::toggleKingdomPolicy,
-                        onAssembleArmy = viewModel::assembleRoyalArmy
+                        onAssembleArmy = viewModel::assembleRoyalArmy,
+                        onOpenBannerCustomizer = viewModel::openBannerCustomizer,
+                        onTalkToNoble = { viewModel.openConversationWithNoble(it) },
+                        onEstablishClan = viewModel::establishClan,
+                        onGrantFiefToCompanion = viewModel::grantFiefToCompanion
                     )
                 }
             }
@@ -213,9 +322,94 @@ fun IroncrownApp(viewModel: GameViewModel = viewModel()) {
                         onApplyPreset = viewModel::applyBattleTacticalPreset,
                         onBeginBattle = viewModel::beginBattleDeployment,
                         onSkipDeployment = viewModel::skipBattleDeployment,
+                        onTogglePause = viewModel::toggleBattlePause,
                         onToggleSpeed = viewModel::toggleBattleSpeed,
+                        onToggleOverview = viewModel::toggleBattleOverview,
                         onRetreat = viewModel::retreatFromBattle,
                         onDismissResult = viewModel::dismissBattleResult
+                    )
+                }
+            }
+            AppScreen.ENCYCLOPEDIA -> {
+                val camp = uiState.campaign
+                if (camp != null) {
+                    EncyclopediaScreen(
+                        campaign = camp,
+                        onBack = viewModel::closeSubScreenToMap,
+                        onLocateOnMap = viewModel::locatePointOnMap,
+                        onTalkToNoble = { viewModel.openConversationWithNoble(it) }
+                    )
+                }
+            }
+        }
+
+        val activeCampaign = uiState.campaign
+        if (activeCampaign != null && uiState.screen != AppScreen.BATTLE && uiState.screen != AppScreen.TITLE) {
+            val captivity = activeCampaign.pendingCaptivity
+            val fiefVote = activeCampaign.pendingFiefDistribution
+            val incomingProposal = activeCampaign.pendingMarriageProposal
+            val weddingMessage = activeCampaign.lastWeddingMessage
+            val talkNobleId = uiState.activeConversationNobleId
+
+            when {
+                captivity != null -> {
+                    CaptiveBribeDialog(
+                        captivity = captivity,
+                        playerGold = activeCampaign.playerGold,
+                        onPayBribe = viewModel::payCaptivityBribe,
+                        onAwaitRescue = viewModel::awaitCaptiveRescue,
+                        onAttemptEscape = viewModel::attemptCaptiveEscape,
+                        onEndureEscape = viewModel::endureCaptivityEscape
+                    )
+                }
+                weddingMessage != null -> {
+                    ChurchWeddingDialog(
+                        message = weddingMessage,
+                        spouse = activeCampaign.clan.spouse,
+                        onDismiss = viewModel::dismissWeddingAnnouncement
+                    )
+                }
+                fiefVote != null -> {
+                    FiefDistributionDialog(
+                        vote = fiefVote,
+                        playerInfluence = activeCampaign.clan.influence,
+                        onVoteCandidate = viewModel::resolveFiefDistribution
+                    )
+                }
+                incomingProposal != null -> {
+                    IncomingMarriageProposalDialog(
+                        proposal = incomingProposal,
+                        campaign = activeCampaign,
+                        onAccept = viewModel::acceptIncomingMarriageProposal,
+                        onDecline = viewModel::declineIncomingMarriageProposal
+                    )
+                }
+                talkNobleId != null -> {
+                    NpcConversationDialog(
+                        campaign = activeCampaign,
+                        nobleId = talkNobleId,
+                        partyId = uiState.activeConversationPartyId,
+                        onDismiss = viewModel::dismissConversation,
+                        onGiftNoble = viewModel::giftNoble,
+                        onAcceptQuestForNoble = viewModel::acceptQuestForNoble,
+                        onClaimQuest = viewModel::claimQuestReward,
+                        onProposeMarriageTerms = viewModel::proposeMarriageWithTerms,
+                        onPersuadeDefection = viewModel::persuadeNobleToDefect,
+                        onJoinMercenary = viewModel::joinFactionAsMercenary,
+                        onSwearVassal = viewModel::swearVassalage,
+                        onAttackParty = viewModel::raidOrAttackParty,
+                        onSpendIntimateTime = viewModel::spendIntimateTime,
+                        onProposePeace = viewModel::proposePeaceWithFaction
+                    )
+                }
+                uiState.showBannerCustomizer -> {
+                    ClanBannerCustomizerDialog(
+                        initialClanName = activeCampaign.clan.clanName,
+                        initialSigil = activeCampaign.clan.bannerSigil ?: activeCampaign.hero.sigil,
+                        initialPrimaryHex = activeCampaign.hero.bannerColorHex,
+                        initialSecondaryHex = activeCampaign.hero.bannerSecondaryColorHex,
+                        onDismiss = viewModel::dismissBannerCustomizer,
+                        onSave = viewModel::customizeClanBanner
                     )
                 }
             }
@@ -229,4 +423,134 @@ fun IroncrownApp(viewModel: GameViewModel = viewModel()) {
                 .padding(bottom = 72.dp, start = 16.dp, end = 16.dp)
         )
     }
+}
+
+@Composable
+private fun IncomingMarriageProposalDialog(
+    proposal: IncomingMarriageProposal,
+    campaign: CampaignState,
+    onAccept: () -> Unit,
+    onDecline: () -> Unit
+) {
+    val noble = campaign.nobles.firstOrNull { it.id == proposal.proposerNobleId }
+    val fac = campaign.factions.firstOrNull { it.id == proposal.factionId }
+    val portraitRes = if (noble != null) noblePortraitRes(noble)
+    else cultureNpcPortraitRes(fac?.culture ?: CultureId.EMPIRE, isFemale = !campaign.hero.isFemale, age = proposal.age)
+
+    AlertDialog(
+        onDismissRequest = onDecline,
+        containerColor = ForgedIron,
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Default.Favorite, contentDescription = null, tint = CrimsonBanner)
+                Text("Noble Marriage Proposal", color = PaleGold)
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Image(
+                        painter = painterResource(id = portraitRes),
+                        contentDescription = proposal.proposerName,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(56.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .border(1.5.dp, BurnishedGold, RoundedCornerShape(10.dp))
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "${proposal.proposerTitle} ${proposal.proposerName} (${proposal.age}y)",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = PaleGold
+                        )
+                        Text(
+                            "${proposal.clanName} • ${fac?.name ?: "Calradia"}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = AgedScroll
+                        )
+                        if (proposal.isWidowed) {
+                            Text("Widowed Noble", style = MaterialTheme.typography.labelSmall, color = FrostCyan)
+                        }
+                    }
+                }
+                Text(
+                    "An envoy arrives bearing a royal betrothal offer of +${proposal.dowryOffered} Denars dowry. Only one living spouse is permitted by Church law.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = WarmParchment
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onAccept,
+                colors = ButtonDefaults.buttonColors(containerColor = CrimsonBanner, contentColor = PaleGold),
+                modifier = Modifier.testTag("accept_marriage_proposal_button")
+            ) {
+                Text("Wed at Church (+${proposal.dowryOffered}g)")
+            }
+        },
+        dismissButton = {
+            OutlinedButton(
+                onClick = onDecline,
+                border = BorderStroke(1.dp, IronBorder),
+                modifier = Modifier.testTag("decline_marriage_proposal_button")
+            ) {
+                Text("Decline", color = AgedScroll)
+            }
+        }
+    )
+}
+
+@Composable
+private fun ChurchWeddingDialog(
+    message: String,
+    spouse: HeirMember?,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = SmokedBronze,
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Default.Favorite, contentDescription = null, tint = BurnishedGold)
+                Text("Bells at the Church", color = PaleGold)
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (spouse != null) {
+                    Image(
+                        painter = painterResource(id = cultureNpcPortraitRes(spouse.culture, spouse.isFemale, spouse.age)),
+                        contentDescription = spouse.name,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(64.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .border(1.5.dp, BurnishedGold, RoundedCornerShape(10.dp))
+                    )
+                }
+                Text(
+                    message,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = WarmParchment
+                )
+                Text(
+                    "+35 Fame • +35 Renown • Your new spouse now joins your Clan household.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = ForestEmerald
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onDismiss,
+                colors = ButtonDefaults.buttonColors(containerColor = BurnishedGold, contentColor = ObsidianNight),
+                modifier = Modifier.testTag("church_wedding_ok_button")
+            ) {
+                Text("Celebrate this marriage")
+            }
+        }
+    )
 }

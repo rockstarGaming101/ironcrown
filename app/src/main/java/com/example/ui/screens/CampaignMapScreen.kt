@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.*
@@ -49,6 +50,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import com.example.R
+import com.example.audio.SoundManager
 import com.example.data.WorldCatalog
 import com.example.engine.CampaignEngine
 import com.example.engine.DiplomacyEngine
@@ -57,6 +59,7 @@ import com.example.ui.components.HeraldicBannerIcon
 import com.example.ui.components.ResourcePill
 import com.example.ui.components.WarPanelCard
 import com.example.ui.theme.*
+import kotlin.math.atan2
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 
@@ -86,25 +89,81 @@ fun CampaignMapScreen(
     onSaveCampaign: () -> Unit,
     onLaunchLiveBattle: (BattleBriefing) -> Unit,
     onAutoResolveBattle: () -> Unit,
+    onLaunchSiegeDefense: (String) -> Unit,
+    onCastRoyalVote: (String, Int) -> Unit,
+    onContinueAsHeir: (String?) -> Unit,
+    onClaimQuest: (String) -> Unit,
     onDismissBriefing: () -> Unit,
     onDismissBattleResult: () -> Unit,
+    pendingFocusCoords: Pair<Float, Float>? = null,
+    onClearFocusCoords: () -> Unit = {},
+    onOpenEncyclopedia: () -> Unit = {},
+    onTalkToParty: (String) -> Unit = {},
+    onOpenBannerCustomizer: () -> Unit = {},
+    onSkipTutorial: () -> Unit = {},
+    onEstablishClan: () -> Unit = {},
     onExitToTitle: () -> Unit
 ) {
     var canvasSize by remember { mutableStateOf(IntSize(1080, 1920)) }
-    var zoom by remember { mutableFloatStateOf(0.78f) }
+    var zoom by remember { mutableFloatStateOf(1.15f) }
     var panOffset by remember { mutableStateOf(Offset.Zero) }
     var initializedCenter by remember { mutableStateOf(false) }
     var joystickActive by remember { mutableStateOf(false) }
     var showTerritoryOverlay by remember { mutableStateOf(true) }
+    var showStoryDialog by remember { mutableStateOf(false) }
     var parleyFactionId by remember { mutableStateOf<String?>(null) }
     var parleyPartyName by remember { mutableStateOf<String?>(null) }
 
     val latestCampaign by rememberUpdatedState(campaign)
-    val latestPan by rememberUpdatedState(panOffset)
+    val effectivePan = if (joystickActive && canvasSize.width > 0) {
+        Offset(
+            x = canvasSize.width / 2f - campaign.playerX * zoom,
+            y = canvasSize.height / 2f - campaign.playerY * zoom
+        )
+    } else {
+        panOffset
+    }
+    val latestPan by rememberUpdatedState(effectivePan)
     val latestZoom by rememberUpdatedState(zoom)
     val latestOnSelectParty by rememberUpdatedState(onSelectParty)
     val latestOnSelectSettlement by rememberUpdatedState(onSelectSettlement)
     val latestOnMarchToPoint by rememberUpdatedState(onMarchToPoint)
+
+    val mapGeometry = remember { CalradiaStaticGeometry() }
+    val labelCache = remember { CalradiaLabelCache() }
+    val factionColors = remember(campaign.factions, campaign.hero.bannerColorHex, campaign.hero.bannerSecondaryColorHex) {
+        campaign.factions.associate { it.id to Color(it.colorHex) } + mapOf(
+            "__player_primary" to Color(campaign.hero.bannerColorHex),
+            "__player_secondary" to Color(campaign.hero.bannerSecondaryColorHex)
+        )
+    }
+    val orderedSettlements = remember(campaign.settlements) {
+        campaign.settlements.sortedBy {
+            when (it.type) {
+                SettlementType.VILLAGE -> 0
+                SettlementType.CASTLE -> 1
+                SettlementType.TOWN -> 2
+            }
+        }
+    }
+    val settlementById = remember(campaign.settlements) {
+        campaign.settlements.associateBy { it.id }
+    }
+    val partyTotalHealthy = remember(campaign.playerTroops) {
+        CampaignEngine.totalHealthySize(campaign.playerTroops)
+    }
+    val escortFormations = remember(campaign.playerTroops) {
+        campaign.playerTroops.flatMap { st ->
+            val tr = WorldCatalog.troops[st.troopId]
+            List((st.healthyCount / 4).coerceAtLeast(1)) { tr?.formation ?: TroopFormation.INFANTRY }
+        }
+    }
+    var lastPlayerHeading by remember(campaign.saveId) { mutableFloatStateOf(0f) }
+    val moveDx = campaign.targetX - campaign.playerX
+    val moveDy = campaign.targetY - campaign.playerY
+    if (!campaign.isPaused && hypot(moveDx, moveDy) > 4f) {
+        lastPlayerHeading = atan2(moveDy, moveDx)
+    }
 
     LaunchedEffect(canvasSize, campaign.saveId) {
         if (!initializedCenter && canvasSize.width > 0) {
@@ -116,17 +175,20 @@ fun CampaignMapScreen(
         }
     }
 
-    // Keep camera tracking player when steering via the Map Joystick
-    LaunchedEffect(campaign.playerX, campaign.playerY, joystickActive) {
-        if (joystickActive && canvasSize.width > 0) {
+    LaunchedEffect(pendingFocusCoords, canvasSize) {
+        if (pendingFocusCoords != null && canvasSize.width > 0) {
+            val targetZoom = zoom.coerceAtLeast(1.55f)
+            zoom = targetZoom
             panOffset = Offset(
-                x = canvasSize.width / 2f - campaign.playerX * zoom,
-                y = canvasSize.height / 2f - campaign.playerY * zoom
+                x = canvasSize.width / 2f - pendingFocusCoords.first * targetZoom,
+                y = canvasSize.height / 2f - pendingFocusCoords.second * targetZoom
             )
+            onClearFocusCoords()
         }
     }
 
     val textMeasurer = rememberTextMeasurer()
+    val spriteAtlas = rememberGameSpriteAtlas()
 
     Box(
         modifier = Modifier
@@ -159,7 +221,7 @@ fun CampaignMapScreen(
                                 val pan = event.calculatePan()
                                 val centroid = event.calculateCentroid(useCurrent = true)
                                 val oldZoom = zoom
-                                val newZoom = (oldZoom * gestureZoom).coerceIn(0.26f, 2.2f)
+                                val newZoom = (oldZoom * gestureZoom).coerceIn(0.24f, 5.5f)
                                 val zoomFactor = newZoom / oldZoom
                                 panOffset = centroid - (centroid - panOffset) * zoomFactor + pan
                                 zoom = newZoom
@@ -206,16 +268,38 @@ fun CampaignMapScreen(
                     }
                 }
         ) {
+            labelCache.syncZoom(zoom)
+            val viewBounds = CalradiaViewBounds(
+                left = -effectivePan.x / zoom,
+                top = -effectivePan.y / zoom,
+                right = (size.width - effectivePan.x) / zoom,
+                bottom = (size.height - effectivePan.y) / zoom
+            )
             withTransform({
-                translate(left = panOffset.x, top = panOffset.y)
+                translate(left = effectivePan.x, top = effectivePan.y)
                 scale(scaleX = zoom, scaleY = zoom, pivot = Offset.Zero)
             }) {
-                drawCalradiaTerrain(campaign.settlements, campaign.factions, showTerritoryOverlay, textMeasurer, zoom)
-                drawCalradiaTradeRoads(campaign.settlements)
-                drawCalradiaBridges()
-                drawCalradiaSettlements(campaign.settlements, campaign.factions, textMeasurer, zoom)
-                drawCalradiaWorldParties(campaign.worldParties, campaign.factions, campaign.day, textMeasurer, zoom)
-                drawPlayerWarbandMarker(campaign, textMeasurer)
+                drawCalradiaTerrain(mapGeometry, labelCache, spriteAtlas, campaign.settlements, factionColors, showTerritoryOverlay, textMeasurer, zoom, viewBounds)
+                drawCalradiaTradeRoads(mapGeometry, campaign.settlements, settlementById, viewBounds)
+                drawCalradiaBridges(mapGeometry, viewBounds)
+                drawCalradiaSettlements(mapGeometry, labelCache, spriteAtlas, orderedSettlements, factionColors, textMeasurer, zoom, viewBounds)
+                drawCalradiaWorldParties(
+                    geometry = mapGeometry,
+                    labelCache = labelCache,
+                    atlas = spriteAtlas,
+                    parties = campaign.worldParties,
+                    factionColors = factionColors,
+                    day = campaign.day,
+                    textMeasurer = textMeasurer,
+                    zoom = zoom,
+                    viewBounds = viewBounds,
+                    hourOfDay = campaign.hourOfDay,
+                    playerBannerColor = Color(campaign.hero.bannerColorHex),
+                    playerSecondaryColor = Color(campaign.hero.bannerSecondaryColorHex),
+                    playerSigil = campaign.clan.bannerSigil ?: campaign.hero.sigil
+                )
+                drawPlayerWarbandMarker(mapGeometry, labelCache, spriteAtlas, campaign, partyTotalHealthy, escortFormations, lastPlayerHeading, textMeasurer, zoom)
+                drawDayNightLightingOverlay(campaign.hourOfDay, campaign.settlements, campaign.playerX, campaign.playerY, viewBounds)
             }
         }
 
@@ -234,15 +318,28 @@ fun CampaignMapScreen(
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     HeraldicBannerIcon(
-                        sigil = campaign.hero.sigil,
+                        sigil = campaign.clan.bannerSigil ?: campaign.hero.sigil,
                         bannerColorHex = campaign.hero.bannerColorHex,
+                        secondaryColorHex = campaign.hero.bannerSecondaryColorHex,
                         size = 34.dp,
-                        modifier = Modifier.clickable { onOpenPartyAndClan(2) }
+                        modifier = Modifier
+                            .clickable {
+                                SoundManager.playUiClick()
+                                onOpenBannerCustomizer()
+                            }
+                            .testTag("map_banner_customizer_button")
                     )
+                    val hourInt = campaign.hourOfDay.toInt().coerceIn(0, 23)
+                    val dayPhase = when {
+                        hourInt in 5..7 -> "Dawn"
+                        hourInt in 8..17 -> "Day"
+                        hourInt in 18..20 -> "Dusk"
+                        else -> "Night"
+                    }
                     ResourcePill(
                         icon = Icons.Default.CalendarToday,
-                        value = "${CampaignEngine.seasonForDay(campaign.day)} D${campaign.day}",
-                        tint = PaleGold
+                        value = "Yr${campaign.currentYear} D${campaign.day} ${"%02d".format(hourInt)}h ($dayPhase)",
+                        tint = if (dayPhase == "Night") FrostCyan else PaleGold
                     )
                     ResourcePill(
                         icon = Icons.Default.MonetizationOn,
@@ -251,9 +348,40 @@ fun CampaignMapScreen(
                     )
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     IconButton(
-                        onClick = onToggleSoundMute,
+                        onClick = {
+                            SoundManager.playTabSwitch()
+                            onOpenEncyclopedia()
+                        },
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(ObsidianNight.copy(alpha = 0.8f))
+                            .border(1.dp, FrostCyan.copy(alpha = 0.7f), CircleShape)
+                            .testTag("encyclopedia_button")
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = "Calradia Encyclopedia", tint = FrostCyan, modifier = Modifier.size(18.dp))
+                    }
+                    IconButton(
+                        onClick = {
+                            SoundManager.playUiClick()
+                            showStoryDialog = true
+                        },
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(ObsidianNight.copy(alpha = 0.8f))
+                            .border(1.dp, BurnishedGold.copy(alpha = 0.7f), CircleShape)
+                            .testTag("story_quests_button")
+                    ) {
+                        Icon(Icons.Default.AutoAwesome, contentDescription = "Story & Quests", tint = BurnishedGold, modifier = Modifier.size(18.dp))
+                    }
+                    IconButton(
+                        onClick = {
+                            SoundManager.playUiClick()
+                            onToggleSoundMute()
+                        },
                         modifier = Modifier
                             .size(40.dp)
                             .clip(CircleShape)
@@ -314,9 +442,29 @@ fun CampaignMapScreen(
                 )
                 ResourcePill(
                     icon = Icons.Default.Flag,
-                    value = "M ${campaign.playerMorale}%",
+                    value = "Age ${campaign.hero.age} • M ${campaign.playerMorale}%",
                     tint = AmberTorch
                 )
+            }
+
+            // Defend Besieged Player Fief Alert
+            val besiegedOwned = remember(campaign.settlements) {
+                campaign.settlements.firstOrNull { it.ownedByPlayer && it.isUnderSiege && it.type != SettlementType.VILLAGE }
+            }
+            if (besiegedOwned != null) {
+                Button(
+                    onClick = {
+                        SoundManager.playWarHorn()
+                        onLaunchSiegeDefense(besiegedOwned.id)
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = CrimsonBanner, contentColor = WarmParchment),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier.testTag("defend_besieged_fief_button")
+                ) {
+                    Icon(Icons.Default.Shield, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Defend ${besiegedOwned.name} from Siege!", fontWeight = FontWeight.Bold)
+                }
             }
 
             // Chronicle Latest Headline
@@ -325,7 +473,10 @@ fun CampaignMapScreen(
                     shape = RoundedCornerShape(8.dp),
                     color = ObsidianNight.copy(alpha = 0.78f),
                     border = BorderStroke(1.dp, IronBorder.copy(alpha = 0.7f)),
-                    modifier = Modifier.clickable { onOpenPartyAndClan(4) }
+                    modifier = Modifier.clickable {
+                        SoundManager.playUiClick()
+                        onOpenPartyAndClan(5)
+                    }
                 ) {
                     Text(
                         text = "Day ${latest.day}: ${latest.text}",
@@ -404,32 +555,58 @@ fun CampaignMapScreen(
         ) {
             SmallFloatingActionButton(
                 onClick = {
+                    SoundManager.playUiClick()
                     val center = Offset(canvasSize.width / 2f, canvasSize.height / 2f)
                     val oldZ = zoom
-                    val newZ = (oldZ * 1.28f).coerceIn(0.26f, 2.2f)
+                    val newZ = (oldZ * 1.32f).coerceIn(0.24f, 5.5f)
                     panOffset = center - (center - panOffset) * (newZ / oldZ)
                     zoom = newZ
                 },
                 containerColor = SmokedBronze,
-                contentColor = PaleGold
+                contentColor = PaleGold,
+                modifier = Modifier.testTag("map_zoom_in_button")
             ) {
                 Icon(Icons.Default.Add, contentDescription = "Zoom In")
             }
-            SmallFloatingActionButton(
-                onClick = {
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = ObsidianNight.copy(alpha = 0.8f),
+                border = BorderStroke(1.dp, IronBorder),
+                modifier = Modifier.clickable {
+                    SoundManager.playUiClick()
                     val center = Offset(canvasSize.width / 2f, canvasSize.height / 2f)
                     val oldZ = zoom
-                    val newZ = (oldZ / 1.28f).coerceIn(0.26f, 2.2f)
+                    val newZ = 1.15f
+                    panOffset = center - (center - panOffset) * (newZ / oldZ)
+                    zoom = newZ
+                }
+            ) {
+                Text(
+                    "${"%.1f".format(zoom)}x",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = BurnishedGold,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                )
+            }
+            SmallFloatingActionButton(
+                onClick = {
+                    SoundManager.playUiClick()
+                    val center = Offset(canvasSize.width / 2f, canvasSize.height / 2f)
+                    val oldZ = zoom
+                    val newZ = (oldZ / 1.32f).coerceIn(0.24f, 5.5f)
                     panOffset = center - (center - panOffset) * (newZ / oldZ)
                     zoom = newZ
                 },
                 containerColor = SmokedBronze,
-                contentColor = PaleGold
+                contentColor = PaleGold,
+                modifier = Modifier.testTag("map_zoom_out_button")
             ) {
                 Icon(Icons.Default.Remove, contentDescription = "Zoom Out")
             }
             SmallFloatingActionButton(
                 onClick = {
+                    SoundManager.playUiClick()
                     panOffset = Offset(
                         x = canvasSize.width / 2f - campaign.playerX * zoom,
                         y = canvasSize.height / 2f - campaign.playerY * zoom
@@ -445,7 +622,14 @@ fun CampaignMapScreen(
         // Virtual Map Movement Joystick (Bottom-Left above bottom bar)
         MapJoystick(
             onMove = { dx, dy ->
-                joystickActive = hypot(dx, dy) > 0.12f
+                val activeNow = hypot(dx, dy) > 0.12f
+                if (joystickActive && !activeNow && canvasSize.width > 0) {
+                    panOffset = Offset(
+                        x = canvasSize.width / 2f - latestCampaign.playerX * zoom,
+                        y = canvasSize.height / 2f - latestCampaign.playerY * zoom
+                    )
+                }
+                joystickActive = activeNow
                 onJoystickMove(dx, dy)
             },
             modifier = Modifier
@@ -484,23 +668,35 @@ fun CampaignMapScreen(
                 if (nearbyParty != null) {
                     when (nearbyParty.type) {
                         WorldPartyType.CARAVAN -> {
-                            Button(
-                                onClick = { onRaidOrAttackParty(nearbyParty.id) },
-                                colors = ButtonDefaults.buttonColors(containerColor = CrimsonBanner, contentColor = WarmParchment),
-                                modifier = Modifier.testTag("proximity_raid_caravan_button")
-                            ) {
-                                Icon(Icons.Default.LocalFireDepartment, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Raid ${nearbyParty.name}")
-                            }
-                            Button(
-                                onClick = { onExtortCaravan(nearbyParty.id) },
-                                colors = ButtonDefaults.buttonColors(containerColor = AmberTorch, contentColor = ObsidianNight),
-                                modifier = Modifier.testTag("proximity_extort_caravan_button")
-                            ) {
-                                Icon(Icons.Default.MonetizationOn, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Demand Toll")
+                            if (nearbyParty.isPlayerCaravan) {
+                                Button(
+                                    onClick = { onSelectParty(nearbyParty.id) },
+                                    colors = ButtonDefaults.buttonColors(containerColor = ForestEmerald, contentColor = WarmParchment),
+                                    modifier = Modifier.testTag("proximity_inspect_player_caravan")
+                                ) {
+                                    Icon(Icons.Default.LocalShipping, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Inspect ${nearbyParty.name}")
+                                }
+                            } else {
+                                Button(
+                                    onClick = { onRaidOrAttackParty(nearbyParty.id) },
+                                    colors = ButtonDefaults.buttonColors(containerColor = CrimsonBanner, contentColor = WarmParchment),
+                                    modifier = Modifier.testTag("proximity_raid_caravan_button")
+                                ) {
+                                    Icon(Icons.Default.LocalFireDepartment, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Raid ${nearbyParty.name}")
+                                }
+                                Button(
+                                    onClick = { onExtortCaravan(nearbyParty.id) },
+                                    colors = ButtonDefaults.buttonColors(containerColor = AmberTorch, contentColor = ObsidianNight),
+                                    modifier = Modifier.testTag("proximity_extort_caravan_button")
+                                ) {
+                                    Icon(Icons.Default.MonetizationOn, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Demand Toll")
+                                }
                             }
                         }
                         WorldPartyType.BANDIT -> {
@@ -571,8 +767,14 @@ fun CampaignMapScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(selectedParty.name, style = MaterialTheme.typography.titleLarge, color = PaleGold)
+                        val typeLabel = when (selectedParty.type) {
+                            WorldPartyType.LORD -> "Warchief Host"
+                            WorldPartyType.CARAVAN -> "Trade Caravan"
+                            WorldPartyType.BANDIT -> "Raider Band"
+                            WorldPartyType.COMMANDER -> "Clan Warband"
+                        }
                         Text(
-                            "$facName (${selectedParty.type.name})  •  ${selectedParty.totalHealthy} Troops  •  Power ${CampaignEngine.calculatePartyPower(selectedParty.troops)}",
+                            "$facName ($typeLabel)  •  ${selectedParty.totalHealthy} Troops  •  Power ${CampaignEngine.calculatePartyPower(selectedParty.troops)}",
                             style = MaterialTheme.typography.bodyMedium,
                             color = AgedScroll
                         )
@@ -591,29 +793,45 @@ fun CampaignMapScreen(
                 Spacer(Modifier.height(10.dp))
                 when (selectedParty.type) {
                     WorldPartyType.CARAVAN -> {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (selectedParty.isPlayerCaravan) {
+                            val caravanRecord = campaign.clan.caravans.firstOrNull { it.id == selectedParty.caravanId }
+                            Text(
+                                "Clan Trade Caravan • Leader: ${caravanRecord?.leaderName ?: "Trader"} • Earned: +${caravanRecord?.totalProfitEarned ?: 0}g",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = ForestEmerald
+                            )
+                            Spacer(Modifier.height(6.dp))
                             OutlinedButton(
                                 onClick = { onChaseParty(selectedParty.id) },
-                                modifier = Modifier.weight(0.9f),
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                                modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text("Follow", color = PaleGold)
+                                Text("Escort Caravan", color = PaleGold)
                             }
-                            Button(
-                                onClick = { onExtortCaravan(selectedParty.id) },
-                                modifier = Modifier.weight(1.1f).testTag("extort_caravan_button"),
-                                colors = ButtonDefaults.buttonColors(containerColor = AmberTorch, contentColor = ObsidianNight),
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
-                            ) {
-                                Text("Demand Toll")
-                            }
-                            Button(
-                                onClick = { onRaidOrAttackParty(selectedParty.id) },
-                                modifier = Modifier.weight(1.2f).testTag("raid_caravan_button"),
-                                colors = ButtonDefaults.buttonColors(containerColor = CrimsonBanner, contentColor = WarmParchment),
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
-                            ) {
-                                Text("Raid Caravan!")
+                        } else {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(
+                                    onClick = { onChaseParty(selectedParty.id) },
+                                    modifier = Modifier.weight(0.9f),
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                                ) {
+                                    Text("Follow", color = PaleGold)
+                                }
+                                Button(
+                                    onClick = { onExtortCaravan(selectedParty.id) },
+                                    modifier = Modifier.weight(1.1f).testTag("extort_caravan_button"),
+                                    colors = ButtonDefaults.buttonColors(containerColor = AmberTorch, contentColor = ObsidianNight),
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                                ) {
+                                    Text("Demand Toll")
+                                }
+                                Button(
+                                    onClick = { onRaidOrAttackParty(selectedParty.id) },
+                                    modifier = Modifier.weight(1.2f).testTag("raid_caravan_button"),
+                                    colors = ButtonDefaults.buttonColors(containerColor = CrimsonBanner, contentColor = WarmParchment),
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                                ) {
+                                    Text("Raid Caravan!")
+                                }
                             }
                         }
                     }
@@ -628,15 +846,12 @@ fun CampaignMapScreen(
                             }
                             if (selectedParty.factionId != null) {
                                 Button(
-                                    onClick = {
-                                        parleyFactionId = selectedParty.factionId
-                                        parleyPartyName = selectedParty.name
-                                    },
+                                    onClick = { onTalkToParty(selectedParty.id) },
                                     modifier = Modifier.weight(1f).testTag("parley_lord_button"),
                                     colors = ButtonDefaults.buttonColors(containerColor = RoyalBlue),
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
                                 ) {
-                                    Text("Parley")
+                                    Text("Talk")
                                 }
                             }
                             Button(
@@ -741,7 +956,8 @@ fun CampaignMapScreen(
                     MapNavChip("Inv", Icons.Default.Inventory2, "nav_inventory_button") { onOpenPartyAndClan(1) }
                     MapNavChip("Hero", Icons.Default.Person, "nav_hero_button") { onOpenPartyAndClan(2) }
                     MapNavChip("Clan", Icons.Default.AccountBalance, "nav_clan_button") { onOpenPartyAndClan(3) }
-                    MapNavChip("Diplo", Icons.Default.Public, "nav_realm_button") { onOpenPartyAndClan(4) }
+                    MapNavChip("Nobles", Icons.Default.Favorite, "nav_nobles_button") { onOpenPartyAndClan(4) }
+                    MapNavChip("Realm", Icons.Default.Public, "nav_realm_button") { onOpenPartyAndClan(5) }
                 }
             }
         }
@@ -820,7 +1036,7 @@ fun CampaignMapScreen(
             )
         }
 
-        // Lord Parley Dialog right on the Campaign Map
+        // Warchief Parley Dialog fallback right on the Campaign Map
         val pFacId = parleyFactionId
         if (pFacId != null) {
             val fac = campaign.factions.firstOrNull { it.id == pFacId }
@@ -831,7 +1047,7 @@ fun CampaignMapScreen(
                 onDismissRequest = { parleyFactionId = null },
                 containerColor = SmokedBronze,
                 title = {
-                    Text("Parley: ${parleyPartyName ?: fac?.rulerName ?: "Lord"}", style = MaterialTheme.typography.headlineSmall, color = PaleGold)
+                    Text("Parley: ${parleyPartyName ?: fac?.rulerName ?: "Warchief"}", style = MaterialTheme.typography.headlineSmall, color = PaleGold)
                 },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -889,6 +1105,34 @@ fun CampaignMapScreen(
         // Battle Result Summary Dialog (from Auto-Resolve)
         if (lastBattleResult != null) {
             BattleResultDialog(result = lastBattleResult, onContinue = onDismissBattleResult)
+        }
+
+        // Royal Succession Election Dialog (when Faction Monarch dies)
+        campaign.pendingElection?.let { election ->
+            RoyalElectionDialog(
+                election = election,
+                playerInfluence = campaign.clan.influence,
+                onCastVote = onCastRoyalVote
+            )
+        }
+
+        // Dynasty Heir Succession Dialog (when Hero falls in battle or dies of old age)
+        if (!campaign.hero.alive) {
+            HeirSuccessionDialog(
+                campaign = campaign,
+                onContinueAsHeir = onContinueAsHeir
+            )
+        }
+
+        // Main Storyline & Active Quests Dialog
+        if (showStoryDialog) {
+            StoryAndQuestsDialog(
+                campaign = campaign,
+                onClaimQuest = onClaimQuest,
+                onSkipTutorial = onSkipTutorial,
+                onEstablishClan = onEstablishClan,
+                onDismiss = { showStoryDialog = false }
+            )
         }
     }
 }
@@ -994,6 +1238,9 @@ fun BattleResultDialog(
                     val prisonerCount = result.enemyCapturedPrisoners.sumOf { it.count }
                     if (prisonerCount > 0) {
                         Text("Prisoners Captured: $prisonerCount", style = MaterialTheme.typography.labelMedium, color = FrostCyan)
+                    }
+                    if (result.enemyCommanderEscaped) {
+                        Text("Enemy Commander escaped through the Retreat Zone!", style = MaterialTheme.typography.labelMedium, color = AmberTorch)
                     }
                     Text("XP Earned: +${result.heroXpGained} Hero, +${result.troopXpGained} Troop", style = MaterialTheme.typography.labelMedium, color = WarmParchment)
                 }

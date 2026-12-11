@@ -58,7 +58,7 @@ fun TitleScreen(
         // Top Atmospheric Hero Artwork
         Image(
             painter = painterResource(id = R.drawable.img_campaign_hero_1796779682601),
-            contentDescription = "Medieval warlord overlooking Valenreach",
+            contentDescription = "Medieval warlord overlooking Calradia",
             modifier = Modifier
                 .fillMaxWidth()
                 .height(330.dp),
@@ -135,7 +135,7 @@ fun TitleScreen(
                         Column {
                             Text("No Saved Chronicles Yet", style = MaterialTheme.typography.titleMedium, color = WarmParchment)
                             Text(
-                                "Forge your banner and conquer Valenreach. Your campaigns save automatically on-device.",
+                                "Forge your banner and conquer Calradia. Your campaigns save automatically on-device.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = AgedScroll
                             )
@@ -254,7 +254,7 @@ fun CharacterCreationScreen(
                     colors = ButtonDefaults.buttonColors(containerColor = BurnishedGold, contentColor = ObsidianNight),
                     shape = RoundedCornerShape(10.dp)
                 ) {
-                    Text("EMBARK TO VALENREACH", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("EMBARK TO CALRADIA", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 }
             }
         }

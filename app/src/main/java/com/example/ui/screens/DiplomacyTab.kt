@@ -1,6 +1,8 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -11,7 +13,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.WorldCatalog
@@ -132,8 +138,8 @@ fun InventoryAndCheatTab(
             Spacer(Modifier.height(4.dp))
             Text("PERSONAL ARMORY & MOUNTS", style = MaterialTheme.typography.labelLarge, color = FrostCyan)
         }
-        items(campaign.ownedEquipmentIds, key = { it }) { eqId ->
-            val item = WorldCatalog.equipmentCatalog[eqId] ?: return@items
+        items(campaign.ownedEquipmentIds.distinct(), key = { it }) { eqId ->
+            val item = WorldCatalog.findEquipment(campaign, eqId) ?: return@items
             val equipped = eqId == campaign.hero.weaponId ||
                 eqId == campaign.hero.armorId ||
                 eqId == campaign.hero.shieldId ||
@@ -185,7 +191,7 @@ fun KingdomsAndChronicleTab(
             WarPanelCard(modifier = Modifier.fillMaxWidth(), borderColor = BurnishedGold) {
                 Text("Royal Chancellery & Diplomacy", style = MaterialTheme.typography.titleLarge, color = PaleGold)
                 Text(
-                    "Status: ${campaign.clan.allegianceType.label}  •  Influence: ${campaign.clan.influence}  •  Cha ${campaign.hero.charisma}  •  Fame ${campaign.hero.fame} (+${DiplomacyEngine.fameMultiplier(campaign.hero.fame)}%)",
+                    "Status: ${campaign.clan.allegianceType.label}  •  Inf: ${campaign.clan.influence}  •  Fame ${campaign.hero.fame} (${CampaignEngine.fameRankTitle(campaign.hero.fame)}, +${DiplomacyEngine.fameMultiplier(campaign.hero.fame)}%)",
                     style = MaterialTheme.typography.bodyMedium,
                     color = AgedScroll
                 )
@@ -272,9 +278,17 @@ fun KingdomsAndChronicleTab(
                 }
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        HeraldicBannerIcon(sigil = fac.sigil, bannerColorHex = fac.colorHex, size = 32.dp)
-                        Spacer(Modifier.width(10.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Image(
+                            painter = painterResource(id = factionCrestRes(fac)),
+                            contentDescription = fac.name,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .border(1.dp, Color(fac.colorHex), RoundedCornerShape(8.dp))
+                        )
+                        HeraldicBannerIcon(sigil = fac.sigil, bannerColorHex = fac.colorHex, size = 28.dp)
                         Column(modifier = Modifier.weight(1f)) {
                             Text(fac.name, style = MaterialTheme.typography.titleMedium, color = PaleGold)
                             Text(
@@ -368,7 +382,7 @@ fun KingdomsAndChronicleTab(
                             }
                         }
 
-                        // Row 2: Treaties & Lord Defection when player belongs to a Kingdom and is not at war
+                        // Row 2: Treaties & Warchief Defection when player belongs to a Kingdom and is not at war
                         if (myFacId != null && !atWar) {
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 OutlinedButton(
@@ -405,7 +419,7 @@ fun KingdomsAndChronicleTab(
                                 modifier = Modifier.fillMaxWidth(),
                                 border = BorderStroke(1.dp, BurnishedGold)
                             ) {
-                                Text("Persuade Rival Lord to Defect — 2,500g / 30 Inf (${defectChance}%)", style = MaterialTheme.typography.labelMedium, color = BurnishedGold)
+                                Text("Persuade Rival Warchief to Defect — 2,500g / 30 Inf (${defectChance}%)", style = MaterialTheme.typography.labelMedium, color = BurnishedGold)
                             }
                         }
                     }

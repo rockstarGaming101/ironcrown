@@ -59,7 +59,7 @@ fun LazyListScope.capturedLordsSection(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Image(
-                        painter = painterResource(id = R.drawable.img_warlord_portrait_1796799554652),
+                        painter = painterResource(id = cultureNpcPortraitRes(lord.culture)),
                         contentDescription = lord.name,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
@@ -138,7 +138,7 @@ fun LazyListScope.npcCommandersSection(
         item {
             WarPanelCard(modifier = Modifier.fillMaxWidth()) {
                 Text(
-                    "Visit Town Taverns to hire NPC Commanders, or capture & persuade defeated Lords to serve your banner!",
+                    "Visit Town Taverns to hire NPC Commanders, or capture & persuade defeated Warchiefs to serve your banner!",
                     color = AgedScroll
                 )
             }
@@ -159,7 +159,7 @@ fun LazyListScope.npcCommandersSection(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Image(
-                        painter = painterResource(id = R.drawable.img_warlord_portrait_1796799554652),
+                        painter = painterResource(id = cultureNpcPortraitRes(cmp.culture)),
                         contentDescription = cmp.name,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier

@@ -15,13 +15,33 @@ object CampaignEngine {
         return base + compBonus
     }
 
-    fun fameRankTitle(fame: Int): String = when {
-        fame >= 1250 -> "Living Sovereign"
-        fame >= 700 -> "Legend of Valenreach"
-        fame >= 350 -> "Hero of the Realm"
-        fame >= 160 -> "Renowned Warlord"
-        fame >= 60 -> "Noted Captain"
-        else -> "Unknown Wanderer"
+    data class FameTierInfo(
+        val tier: Int,
+        val rankTitle: String,
+        val minFame: Int,
+        val nextFame: Int,
+        val partyCapBonus: Int,
+        val dailyInfluenceBonus: Int,
+        val persuasionBonusPct: Int,
+        val tournamentPurseBonus: Int
+    )
+
+    fun fameTierInfo(fame: Int): FameTierInfo = when {
+        fame >= 1250 -> FameTierInfo(5, "Living Sovereign", 1250, 2500, 35, 3, 25, 900)
+        fame >= 700 -> FameTierInfo(4, "Legend of Calradia", 700, 1250, 24, 2, 18, 600)
+        fame >= 350 -> FameTierInfo(3, "Hero of the Realm", 350, 700, 16, 2, 12, 400)
+        fame >= 160 -> FameTierInfo(2, "Renowned Warlord", 160, 350, 10, 1, 7, 250)
+        fame >= 60 -> FameTierInfo(1, "Noted Captain", 60, 160, 5, 1, 3, 120)
+        else -> FameTierInfo(0, "Unknown Wanderer", 0, 60, 0, 0, 0, 0)
+    }
+
+    fun fameRankTitle(fame: Int): String = fameTierInfo(fame).rankTitle
+
+    fun vassalRankTitle(merit: Int): String = when {
+        merit >= 150 -> "High Warchief"
+        merit >= 75 -> "Shield-Captain"
+        merit >= 25 -> "Banneret"
+        else -> "Sworn Retainer"
     }
 
     fun maxCompanionLimit(state: CampaignState): Int =
@@ -29,9 +49,13 @@ object CampaignEngine {
 
     fun calculatePartyLimit(state: CampaignState): Int {
         val effLead = effectiveSkill(state, { it.leadershipBonus }, state.hero.leadership)
-        val effSteward = effectiveSkill(state, { it.stewardBonusCompat() }, state.hero.steward)
+        val stewardSkill = BannerlordProgressionEngine.clanRoleBonusRating(state, ClanRole.QUARTERMASTER)
+        val effSteward = effectiveSkill(state, { it.stewardBonusCompat() }, max(state.hero.steward, stewardSkill / 12))
         val fiefBonus = state.settlements.count { it.ownedByPlayer } * 12
-        val base = 22 + state.clan.tier * 22 + effLead * 6 + effSteward * 3 + state.hero.charisma * 2 + fiefBonus
+        val perkBonus = (if (BannerlordProgressionEngine.hasPerk(state.hero, "perk_stw_muster")) 15 else 0) +
+            (if (BannerlordProgressionEngine.hasPerk(state.hero, "perk_ldr_authority")) 10 else 0)
+        val fameCapBonus = fameTierInfo(state.hero.fame).partyCapBonus
+        val base = 22 + state.clan.tier * 22 + effLead * 6 + effSteward * 3 + state.hero.charisma * 2 + fiefBonus + perkBonus + fameCapBonus
         val myFac = state.factions.firstOrNull { it.id == state.clan.allegianceFactionId }
         val policyMult = if (myFac != null && KingdomPolicy.FEUDAL_LEVIES in myFac.activePolicies) 1.20f else 1f
         return (base * policyMult).roundToInt()
@@ -45,10 +69,12 @@ object CampaignEngine {
     fun maxPrisonerLimit(state: CampaignState): Int = 10 + state.clan.tier * 10 + state.hero.leadership * 2
 
     fun calculateDailyWages(state: CampaignState): Int {
-        val effSteward = effectiveSkill(state, { it.tradeBonus / 2 }, state.hero.steward)
+        val stewardSkill = BannerlordProgressionEngine.clanRoleBonusRating(state, ClanRole.QUARTERMASTER)
+        val effSteward = effectiveSkill(state, { it.tradeBonus / 2 }, max(state.hero.steward, stewardSkill / 14))
         val myFac = state.factions.firstOrNull { it.id == state.clan.allegianceFactionId }
         val policyCut = if (myFac != null && KingdomPolicy.MERCENARY_CHARTER in myFac.activePolicies) 0.20f else 0f
-        val discount = (1f - effSteward * 0.03f - policyCut).coerceIn(0.50f, 1.0f)
+        val perkCut = if (BannerlordProgressionEngine.hasPerk(state.hero, "perk_stw_frugal")) 0.15f else 0f
+        val discount = (1f - effSteward * 0.025f - policyCut - perkCut).coerceIn(0.45f, 1.0f)
         val troopWages = state.playerTroops.sumOf { stack ->
             val type = WorldCatalog.troops[stack.troopId]
             (type?.wage ?: 2) * stack.totalCount
@@ -81,15 +107,19 @@ object CampaignEngine {
         }
         val cavRatio = mounted.toFloat() / total
         val hasMount = state.hero.mountId != null
-        val sizePenalty = (total * 0.16f).coerceAtMost(24f)
+        val sizePenalty = (total * 0.14f).coerceAtMost(24f)
         val cargoWeight = state.inventoryGoods.entries.sumOf { (k, qty) ->
             val g = TradeGoodId.entries.firstOrNull { it.name == k }
             ((g?.weight ?: 1f) * qty).toDouble()
         }.toFloat()
         val cargoPenalty = ((cargoWeight - 40f).coerceAtLeast(0f) * 0.08f).coerceAtMost(18f)
         val cultureBonus = if (state.hero.culture == CultureId.KHUZAAR) 14f else 0f
-        return (88f + cavRatio * 24f + (if (hasMount) 8f else 0f) + cultureBonus - sizePenalty - cargoPenalty)
-            .coerceIn(48f, 138f)
+        val scoutRating = BannerlordProgressionEngine.clanRoleBonusRating(state, ClanRole.SCOUT)
+        val ridingLevel = BannerlordProgressionEngine.skillLevel(state.hero, BannerSkill.RIDING)
+        val cavPerkMult = if (BannerlordProgressionEngine.hasPerk(state.hero, "perk_rid_nomad")) 1.12f else 1f
+        val skillBonus = (scoutRating * 0.08f) + (ridingLevel * 0.04f)
+        return (84f + (cavRatio * 24f * cavPerkMult) + (if (hasMount) 8f else 0f) + cultureBonus + skillBonus - sizePenalty - cargoPenalty)
+            .coerceIn(46f, 148f)
     }
 
     fun calculatePartyPower(troops: List<PartyTroopStack>): Int {
@@ -100,10 +130,10 @@ object CampaignEngine {
         }
     }
 
-    fun calculateHeroPower(hero: HeroStats): Int {
-        val weapon = WorldCatalog.equipmentCatalog[hero.weaponId]?.attackBonus ?: 16
-        val armor = WorldCatalog.equipmentCatalog[hero.armorId]?.armorBonus ?: 10
-        return 18 + hero.level * 5 + hero.prowess * 4 + weapon / 2 + armor / 2
+    fun calculateHeroPower(hero: HeroStats, forgedWeapons: List<EquipmentItem> = emptyList()): Int {
+        val weapon = WorldCatalog.equipmentCatalog[hero.weaponId] ?: forgedWeapons.firstOrNull { it.id == hero.weaponId }
+        val armor = WorldCatalog.equipmentCatalog[hero.armorId]
+        return 18 + hero.level * 5 + hero.prowess * 4 + (weapon?.attackBonus ?: 16) / 2 + (armor?.armorBonus ?: 10) / 2
     }
 
     fun isHostileToFaction(state: CampaignState, factionId: String?): Boolean {
@@ -144,9 +174,10 @@ object CampaignEngine {
     )
 
     fun stepCampaign(state: CampaignState, deltaSeconds: Float): SimulationStepResult {
-        if (state.isPaused) return SimulationStepResult(state)
+        if (state.isPaused || !state.hero.alive) return SimulationStepResult(state)
 
-        val simHours = deltaSeconds * 1.8f * state.timeSpeed
+        // Realistic Bannerlord travel pace: crossing Calradia takes ~4 to 7 in-game days
+        val simHours = deltaSeconds * 0.72f * state.timeSpeed
         var nextHour = state.hourOfDay + simHours
         var nextDay = state.day
         var crossedDay = false
@@ -155,6 +186,8 @@ object CampaignEngine {
             nextDay += 1
             crossedDay = true
         }
+        val crossedYear = ((nextDay - 1) / LegacyAndPoliticsEngine.DAYS_PER_YEAR) >
+            ((state.day - 1) / LegacyAndPoliticsEngine.DAYS_PER_YEAR)
 
         // 1. Move player party along land road waypoints (never in sea!)
         var px = state.playerX
@@ -168,7 +201,20 @@ object CampaignEngine {
         var arrivedPartyId: String? = null
         var encounteredBriefing: BattleBriefing? = null
 
-        if (state.waitingInSettlementId == null) {
+        if (state.pendingCaptivity != null) {
+            val captor = state.pendingCaptivity.captorPartyId?.let { cid ->
+                state.worldParties.firstOrNull { it.id == cid && it.defeatedUntilDay <= nextDay && it.totalHealthy > 0 }
+            }
+            if (captor != null) {
+                px = captor.x
+                py = captor.y
+                tx = captor.x
+                ty = captor.y
+            }
+            waypoints = emptyList()
+            targetSettlementId = null
+            targetPartyId = null
+        } else if (state.waitingInSettlementId == null) {
             if (targetPartyId != null) {
                 val chased = state.worldParties.firstOrNull { it.id == targetPartyId && it.defeatedUntilDay <= nextDay && it.totalHealthy > 0 }
                 if (chased != null) {
@@ -189,9 +235,21 @@ object CampaignEngine {
             val dx = gx - px
             val dy = gy - py
             val dist = hypot(dx, dy)
-            val moveDist = calculateMapSpeed(state) * (simHours / 2.1f)
 
-            if (dist <= moveDist.coerceAtLeast(6f)) {
+            val isNight = state.hourOfDay < 6f || state.hourOfDay >= 20f
+            val scoutSkill = BannerlordProgressionEngine.clanRoleBonusRating(state, ClanRole.SCOUT)
+            val nightMult = if (isNight) {
+                val trackerBonus = if (BannerlordProgressionEngine.hasPerk(state.hero, "perk_sct_tracker")) 0.12f else 0f
+                (0.80f + scoutSkill * 0.0008f + trackerBonus).coerceAtMost(0.96f)
+            } else 1.0f
+            val onRoad = CalradiaNavGraph.isPointNearRoad(px, py) || CalradiaNavGraph.isPointOnBridge(px, py)
+            val roadMult = if (onRoad) {
+                if (BannerlordProgressionEngine.hasPerk(state.hero, "perk_sct_pathfinder")) 1.35f else 1.25f
+            } else 1.0f
+            val effectiveSpeed = calculateMapSpeed(state) * nightMult * roadMult
+            val moveDist = effectiveSpeed * (simHours / 2.25f)
+
+            if (dist <= moveDist.coerceAtLeast(1.6f) && (waypoints.isNotEmpty() || dist <= 6f)) {
                 val (safeX, safeY) = CalradiaNavGraph.clampToNearestLand(gx, gy)
                 px = safeX
                 py = safeY
@@ -203,11 +261,15 @@ object CampaignEngine {
                     targetSettlementId = null
                 }
             } else if (dist > 1f) {
-                val stepX = (dx / dist) * moveDist
-                val stepY = (dy / dist) * moveDist
+                val stepX = (dx / dist) * min(moveDist, dist)
+                val stepY = (dy / dist) * min(moveDist, dist)
                 val (nx, ny) = CalradiaNavGraph.stepLandSafe(px, py, stepX, stepY)
                 px = nx
                 py = ny
+                if (waypoints.isEmpty() && targetSettlementId != null && hypot(tx - px, ty - py) < 24f) {
+                    arrivedSettlementId = targetSettlementId
+                    targetSettlementId = null
+                }
             }
         }
 
@@ -215,9 +277,11 @@ object CampaignEngine {
         val updatedSettlements = state.settlements.toMutableList()
         val logs = state.chronicle.toMutableList()
 
-        val movedParties = state.worldParties.map { party ->
+        val movedParties = state.worldParties.mapNotNull { party ->
             if (party.defeatedUntilDay > nextDay || party.totalHealthy <= 0) {
-                if (party.defeatedUntilDay <= nextDay && party.totalHealthy <= 0 && party.type != WorldPartyType.COMMANDER) {
+                if (party.id.startsWith("bandit_kidnap_") && party.totalHealthy <= 0) {
+                    null
+                } else if (party.defeatedUntilDay <= nextDay && party.totalHealthy <= 0 && party.type != WorldPartyType.COMMANDER) {
                     respawnParty(party, updatedSettlements, state.factions)
                 } else {
                     party.copy(clashAnimTicks = 0, clashingWithName = null)
@@ -227,9 +291,10 @@ object CampaignEngine {
             }
         }.toMutableList()
 
-        // 2B. AI vs AI Faction & Bandit Real-Time Map Clashes!
+        // 2B. AI vs AI Faction & Bandit Real-Time Map Clashes (All Warchiefs & Faction Leaders treated identically!)
         var bonusCommanderFame = 0
         var bonusCommanderRenown = 0
+        val pendingAiDefeats = mutableListOf<Pair<WorldParty, WorldParty>>() // defeated to victor
         for (i in movedParties.indices) {
             val a = movedParties[i]
             if (a.defeatedUntilDay > nextDay || a.totalHealthy <= 0) continue
@@ -252,13 +317,13 @@ object CampaignEngine {
                         troops = remA,
                         clashingWithName = b.name,
                         clashAnimTicks = 8,
-                        defeatedUntilDay = if (aLost) nextDay + 7 else 0
+                        defeatedUntilDay = if (aLost) nextDay + 8 else 0
                     )
                     var nextB = b.copy(
                         troops = remB,
                         clashingWithName = a.name,
                         clashAnimTicks = 8,
-                        defeatedUntilDay = if (bLost) nextDay + 7 else 0
+                        defeatedUntilDay = if (bLost) nextDay + 8 else 0
                     )
 
                     if (aLost && !bLost) {
@@ -268,8 +333,9 @@ object CampaignEngine {
                             bonusCommanderFame += 5
                             bonusCommanderRenown += 4
                             logs.add(0, CampaignLogEntry(nextDay, "${b.name} defeated ${a.name} (+${spoils}g spoils)!", LogCategory.BATTLE))
-                        } else if (a.type == WorldPartyType.LORD || b.type == WorldPartyType.LORD) {
-                            logs.add(0, CampaignLogEntry(nextDay, "${b.name} routed ${a.name} in Calradia!", LogCategory.WAR))
+                        }
+                        if (a.type == WorldPartyType.LORD) {
+                            pendingAiDefeats.add(nextA to nextB)
                         }
                     } else if (bLost && !aLost) {
                         val spoils = (b.gold / 3).coerceIn(60, 420)
@@ -278,8 +344,9 @@ object CampaignEngine {
                             bonusCommanderFame += 5
                             bonusCommanderRenown += 4
                             logs.add(0, CampaignLogEntry(nextDay, "${a.name} defeated ${b.name} (+${spoils}g spoils)!", LogCategory.BATTLE))
-                        } else if (a.type == WorldPartyType.LORD || b.type == WorldPartyType.LORD) {
-                            logs.add(0, CampaignLogEntry(nextDay, "${a.name} routed ${b.name} in Calradia!", LogCategory.WAR))
+                        }
+                        if (b.type == WorldPartyType.LORD) {
+                            pendingAiDefeats.add(nextB to nextA)
                         }
                     }
                     movedParties[i] = nextA
@@ -289,32 +356,40 @@ object CampaignEngine {
             }
         }
         val updatedParties = movedParties
+        val playerCaravanArrivals = mutableListOf<Pair<Int, Settlement>>()
 
         // Apply caravan arrivals to town markets (via land routes!)
         updatedParties.forEachIndexed { idx, p ->
-            if (p.type == WorldPartyType.CARAVAN && p.targetSettlementId != null) {
+            if (p.type == WorldPartyType.CARAVAN && p.targetSettlementId != null && p.defeatedUntilDay <= nextDay && p.totalHealthy > 0) {
                 val destIdx = updatedSettlements.indexOfFirst { it.id == p.targetSettlementId }
                 if (destIdx >= 0) {
                     val dest = updatedSettlements[destIdx]
-                    if (hypot(p.x - dest.x, p.y - dest.y) < 22f) {
-                        updatedSettlements[destIdx] = EconomyEngine.applyCaravanArrival(dest)
-                        val towns = updatedSettlements.filter { it.type == SettlementType.TOWN }
-                        val nextTown = towns.filter { it.id != dest.id }.randomOrNull() ?: dest
-                        updatedParties[idx] = p.copy(
-                            targetX = nextTown.x,
-                            targetY = nextTown.y,
-                            targetSettlementId = nextTown.id,
-                            routeWaypoints = CalradiaNavGraph.findLandRoute(p.x, p.y, nextTown.x, nextTown.y)
-                        )
+                    if (hypot(p.x - dest.x, p.y - dest.y) < 24f) {
+                        val (arrivedTown, newCargo) = EconomyEngine.applyCaravanArrival(dest, p)
+                        updatedSettlements[destIdx] = arrivedTown
+                        if (p.isPlayerCaravan) {
+                            playerCaravanArrivals.add(idx to arrivedTown)
+                        } else {
+                            val towns = updatedSettlements.filter { it.type == SettlementType.TOWN }
+                            val nextTown = towns.filter { it.id != dest.id }.randomOrNull() ?: dest
+                            updatedParties[idx] = p.copy(
+                                targetX = nextTown.x,
+                                targetY = nextTown.y,
+                                targetSettlementId = nextTown.id,
+                                routeWaypoints = CalradiaNavGraph.findLandRoute(p.x, p.y, nextTown.x, nextTown.y),
+                                cargo = newCargo,
+                                originSettlementName = dest.name
+                            )
+                        }
                     }
                 }
             }
         }
 
-        // 3. Check if player encounters target party or hostile bandit nearby
-        if (state.waitingInSettlementId == null && arrivedSettlementId == null) {
+        // 3. Check if player encounters target party or hostile bandit nearby (skip while captive)
+        if (state.pendingCaptivity == null && state.waitingInSettlementId == null && arrivedSettlementId == null) {
             val engagedParty = updatedParties.firstOrNull { p ->
-                p.type != WorldPartyType.COMMANDER &&
+                p.type != WorldPartyType.COMMANDER && !p.isPlayerCaravan &&
                     p.defeatedUntilDay <= nextDay && p.totalHealthy > 0 &&
                     (p.id == targetPartyId || (isHostileToFaction(state, p.factionId) && hypot(p.x - px, p.y - py) < 26f)) &&
                     hypot(p.x - px, p.y - py) < 34f
@@ -330,13 +405,21 @@ object CampaignEngine {
                         enemyFactionId = engagedParty.factionId,
                         enemyTroops = engagedParty.troops,
                         enemyTotalPower = calculatePartyPower(engagedParty.troops),
-                        playerTotalPower = calculatePartyPower(state.playerTroops) + calculateHeroPower(state.hero)
+                        playerTotalPower = calculatePartyPower(state.playerTroops) + calculateHeroPower(state.hero, state.forgedWeapons)
                     )
                 } else if (!hostile && engagedParty.id == targetPartyId) {
                     arrivedPartyId = engagedParty.id
                 }
             }
         }
+
+        // Sync defeated player caravans
+        val defeatedCaravanIds = updatedParties.filter { it.isPlayerCaravan && (it.defeatedUntilDay > nextDay || it.totalHealthy <= 0) }
+            .mapNotNull { it.caravanId }.toSet()
+        val syncedCaravans = if (defeatedCaravanIds.isNotEmpty()) {
+            state.clan.caravans.filterNot { it.id in defeatedCaravanIds }
+        } else state.clan.caravans
+        val finalPartyList = updatedParties.filterNot { it.isPlayerCaravan && (it.defeatedUntilDay > nextDay || it.totalHealthy <= 0) }.toMutableList()
 
         var intermediateState = state.copy(
             day = nextDay,
@@ -350,15 +433,37 @@ object CampaignEngine {
             targetSettlementId = targetSettlementId,
             targetPartyId = if (encounteredBriefing != null || arrivedPartyId != null) null else targetPartyId,
             hero = state.hero.copy(fame = state.hero.fame + bonusCommanderFame),
-            clan = state.clan.copy(renown = state.clan.renown + bonusCommanderRenown),
+            clan = state.clan.copy(renown = state.clan.renown + bonusCommanderRenown, caravans = syncedCaravans),
             settlements = updatedSettlements,
-            worldParties = updatedParties,
+            worldParties = finalPartyList,
             chronicle = logs.take(40)
         )
 
-        // 4. Daily Economy, Wages, Food, Healing, Sieges & Diplomacy
+        if (playerCaravanArrivals.isNotEmpty()) {
+            val towns = intermediateState.settlements.filter { it.type == SettlementType.TOWN }
+            val mutParties = intermediateState.worldParties.toMutableList()
+            playerCaravanArrivals.forEach { (_, destTown) ->
+                val pIdx = mutParties.indexOfFirst { it.isPlayerCaravan && it.targetSettlementId == destTown.id }
+                if (pIdx >= 0) {
+                    val (afterCarState, updatedCarParty) = WorkshopAndCaravanEngine.handlePlayerCaravanArrival(
+                        intermediateState, mutParties[pIdx], destTown, towns
+                    )
+                    mutParties[pIdx] = updatedCarParty
+                    intermediateState = afterCarState.copy(worldParties = mutParties.toList())
+                }
+            }
+        }
+
+        pendingAiDefeats.forEach { (defeatedParty, victorParty) ->
+            intermediateState = resolveAiLordDefeat(intermediateState, defeatedParty, victorParty)
+        }
+
+        // 4. Daily Economy, Wages, Food, Healing, Sieges, AI Captives, Diplomacy & Yearly Aging
         if (crossedDay) {
             intermediateState = processDailyTick(intermediateState)
+        }
+        if (crossedYear) {
+            intermediateState = LegacyAndPoliticsEngine.processYearlyAgingAndPolitics(intermediateState)
         }
 
         return SimulationStepResult(
@@ -374,6 +479,7 @@ object CampaignEngine {
         if (a.type == WorldPartyType.BANDIT || b.type == WorldPartyType.BANDIT) return true
         if (a.factionId == null || b.factionId == null || a.factionId == b.factionId) return false
         if (a.type == WorldPartyType.CARAVAN && b.type == WorldPartyType.CARAVAN) return false
+        if ((a.isPlayerCaravan && b.type == WorldPartyType.COMMANDER) || (b.isPlayerCaravan && a.type == WorldPartyType.COMMANDER)) return false
         val facA = factions.firstOrNull { it.id == a.factionId }
         val facB = factions.firstOrNull { it.id == b.factionId }
         return facA?.warsWith?.contains(b.factionId) == true || facB?.warsWith?.contains(a.factionId) == true
@@ -481,7 +587,15 @@ object CampaignEngine {
             when (party.type) {
                 WorldPartyType.BANDIT -> {
                     val distPlayer = hypot(playerX - party.x, playerY - party.y)
-                    if (distPlayer < 220f && party.totalHealthy < 12) {
+                    if (party.id == "party_sister_captors" || party.id.startsWith("party_conspiracy_")) {
+                        val anchorX = if (party.id.startsWith("party_conspiracy_")) playerX else 520f
+                        val anchorY = if (party.id.startsWith("party_conspiracy_")) playerY else 385f
+                        val (rx, ry) = CalradiaNavGraph.clampToNearestLand(
+                            anchorX + Random.nextInt(-95, 96),
+                            anchorY + Random.nextInt(-85, 86)
+                        )
+                        tx = rx; ty = ry; aiState = PartyAiState.PATROL
+                    } else if (distPlayer < 220f && party.totalHealthy < 12) {
                         val (fx, fy) = CalradiaNavGraph.clampToNearestLand(
                             party.x + (party.x - playerX) * 0.7f,
                             party.y + (party.y - playerY) * 0.7f
@@ -498,15 +612,45 @@ object CampaignEngine {
                 }
                 WorldPartyType.LORD -> {
                     val fac = state.factions.firstOrNull { it.id == party.factionId }
-                    val enemyTargets = if (fac != null && fac.warsWith.isNotEmpty()) {
+                    val besiegedOwn = settlements.firstOrNull {
+                        it.factionId == party.factionId && it.isUnderSiege && it.type != SettlementType.VILLAGE
+                    }
+                    val enemyMajors = if (fac != null && fac.warsWith.isNotEmpty()) {
                         settlements.filter { it.factionId in fac.warsWith && it.type != SettlementType.VILLAGE }
                     } else emptyList()
+                    val enemyVillages = if (fac != null && fac.warsWith.isNotEmpty()) {
+                        settlements.filter { it.factionId in fac.warsWith && it.type == SettlementType.VILLAGE && it.raidedUntilDay <= state.day }
+                    } else emptyList()
 
-                    if (enemyTargets.isNotEmpty() && party.totalHealthy >= 36 && Random.nextFloat() < 0.58f) {
-                        val target = enemyTargets.minByOrNull { hypot(it.x - party.x, it.y - party.y) * (0.7f + Random.nextFloat() * 0.6f) }
-                            ?: enemyTargets.random()
+                    // Army Rally: allied Warchiefs coordinate toward a campaigning allied Lord already marching to siege
+                    val rallyMarshal = state.worldParties.firstOrNull { ally ->
+                        ally.id != party.id &&
+                            ally.type == WorldPartyType.LORD &&
+                            ally.factionId == party.factionId &&
+                            ally.defeatedUntilDay <= state.day &&
+                            ally.totalHealthy >= 34 &&
+                            ally.aiState == PartyAiState.MARCH_TO_SIEGE &&
+                            ally.targetSettlementId != null
+                    }
+
+                    if (besiegedOwn != null && party.totalHealthy >= 24) {
+                        tx = besiegedOwn.x; ty = besiegedOwn.y; targetSid = besiegedOwn.id
+                        aiState = PartyAiState.ENGAGE
+                        waypoints = CalradiaNavGraph.findLandRoute(party.x, party.y, tx, ty)
+                    } else if (rallyMarshal != null && party.totalHealthy >= 22 && Random.nextFloat() < 0.52f) {
+                        tx = rallyMarshal.targetX; ty = rallyMarshal.targetY; targetSid = rallyMarshal.targetSettlementId
+                        aiState = PartyAiState.MARCH_TO_SIEGE
+                        waypoints = CalradiaNavGraph.findLandRoute(party.x, party.y, tx, ty)
+                    } else if (enemyMajors.isNotEmpty() && party.totalHealthy >= 28 && Random.nextFloat() < 0.62f) {
+                        val target = enemyMajors.minByOrNull { hypot(it.x - party.x, it.y - party.y) * (0.65f + Random.nextFloat() * 0.55f) }
+                            ?: enemyMajors.random()
                         tx = target.x; ty = target.y; targetSid = target.id
                         aiState = PartyAiState.MARCH_TO_SIEGE
+                        waypoints = CalradiaNavGraph.findLandRoute(party.x, party.y, tx, ty)
+                    } else if (enemyVillages.isNotEmpty() && party.totalHealthy in 16..42 && Random.nextFloat() < 0.55f) {
+                        val vTarget = enemyVillages.minByOrNull { hypot(it.x - party.x, it.y - party.y) } ?: enemyVillages.random()
+                        tx = vTarget.x; ty = vTarget.y; targetSid = vTarget.id
+                        aiState = PartyAiState.RAID
                         waypoints = CalradiaNavGraph.findLandRoute(party.x, party.y, tx, ty)
                     } else {
                         val own = settlements.filter { it.factionId == party.factionId }.ifEmpty { settlements }
@@ -553,7 +697,7 @@ object CampaignEngine {
         val dx = destX - party.x
         val dy = destY - party.y
         val dist = hypot(dx, dy)
-        val step = party.speed * (simHours / 5.5f)
+        val step = party.speed * (simHours / 2.5f)
         val (nx, ny) = if (dist > 2f) {
             val sx = (dx / dist) * min(step, dist)
             val sy = (dy / dist) * min(step, dist)
@@ -581,13 +725,8 @@ object CampaignEngine {
         var gold = state.playerGold
         var morale = state.playerMorale
 
-        // 1. Wages & Income
+        // 1. Wages & Fief/Mercenary Income (Workshop profit runs via dailyWorkshopTick below)
         val wages = calculateDailyWages(state)
-        val workshopIncome = state.clan.workshops.sumOf { ws ->
-            val town = state.settlements.firstOrNull { it.id == ws.townId }
-            val atWar = isHostileToFaction(state, town?.factionId)
-            if (atWar) 0 else ws.dailyProfit
-        }
         val myFac = state.factions.firstOrNull { it.id == state.clan.allegianceFactionId }
         val guildTaxBonus = if (myFac != null && KingdomPolicy.GUILD_CHARTER in myFac.activePolicies) 1.20f else 1f
         val fiefTaxes = (state.settlements.filter { it.ownedByPlayer }.sumOf { s ->
@@ -602,7 +741,7 @@ object CampaignEngine {
             state.clan.influence * 2 + 120
         } else 0
 
-        val netGold = workshopIncome + fiefTaxes + mercenaryPay - wages
+        val netGold = fiefTaxes + mercenaryPay - wages
         gold = (gold + netGold).coerceAtLeast(0)
         if (gold == 0 && wages > 0) {
             morale = (morale - 8).coerceIn(10, 100)
@@ -638,8 +777,10 @@ object CampaignEngine {
         }
 
         // 3. Heal Wounded Troops & Hero HP
-        val effMed = effectiveSkill(state, { it.medicineBonus }, state.hero.medicine)
-        val healRate = (if (state.waitingInSettlementId != null) 2 else 1) + effMed / 2
+        val surgeonSkill = BannerlordProgressionEngine.clanRoleBonusRating(state, ClanRole.SURGEON)
+        val effMed = effectiveSkill(state, { it.medicineBonus }, max(state.hero.medicine, surgeonSkill / 14))
+        val vetHealBonus = if (BannerlordProgressionEngine.hasPerk(state.hero, "perk_med_vet")) 2 else 0
+        val healRate = (if (state.waitingInSettlementId != null) 2 else 1) + effMed / 2 + vetHealBonus
         var healBudget = healRate
         val healedTroops = state.playerTroops.map { stack ->
             if (stack.woundedCount > 0 && healBudget > 0) {
@@ -653,40 +794,85 @@ object CampaignEngine {
             currentHp = (state.hero.currentHp + heroHeal).coerceAtMost(state.hero.maxHp)
         )
 
-        // 4. Economy & Siege ticks across all settlements
+        // 4. Supply-Chain Economy & Siege ticks across all settlements
         val nextFactions = state.factions.toMutableList()
-        var nextSettlements = state.settlements.map { EconomyEngine.dailyEconomyTick(it) }.toMutableList()
+        var nextSettlements = EconomyEngine.tickSupplyChainWorld(state.settlements, day).toMutableList()
 
-        // AI Siege Resolution + Bound Village Conquest Transfer
+        // AI Siege Resolution + Multi-Lord Army Assault + Village Raids + Warscore Updates
         val newlyCapturedOwners = mutableMapOf<String, Pair<String, String>>()
+        val capturedSettlementsForPlayerFac = mutableListOf<Settlement>()
+        val conquestPairs = mutableListOf<Pair<String, String>>() // attackerFacId to defenderFacId
         nextSettlements = nextSettlements.map { s ->
-            if (s.type == SettlementType.VILLAGE) return@map s
             val fac = nextFactions.firstOrNull { it.id == s.factionId }
-            val nearbyEnemyLord = state.worldParties.firstOrNull { wp ->
+            if (s.type == SettlementType.VILLAGE) {
+                val raider = if (s.raidedUntilDay < day) {
+                    state.worldParties.firstOrNull { wp ->
+                        wp.type == WorldPartyType.LORD &&
+                            wp.defeatedUntilDay <= day &&
+                            wp.totalHealthy >= 18 &&
+                            fac?.warsWith?.contains(wp.factionId) == true &&
+                            hypot(wp.x - s.x, wp.y - s.y) < 32f
+                    }
+                } else null
+                return@map if (raider != null) {
+                    logs.add(0, CampaignLogEntry(day, "RAID: ${raider.name} plundered the village of ${s.name}!", LogCategory.WAR))
+                    s.copy(
+                        raidedUntilDay = day + 6,
+                        prosperity = (s.prosperity - 90).coerceAtLeast(350),
+                        loyalty = (s.loyalty - 5).coerceAtLeast(10)
+                    )
+                } else s
+            }
+            val attackingLords = state.worldParties.filter { wp ->
                 wp.type == WorldPartyType.LORD &&
                     wp.defeatedUntilDay <= day &&
-                    wp.totalHealthy >= 34 &&
+                    wp.totalHealthy >= 20 &&
                     fac?.warsWith?.contains(wp.factionId) == true &&
-                    hypot(wp.x - s.x, wp.y - s.y) < 48f
+                    hypot(wp.x - s.x, wp.y - s.y) < 58f
             }
-            if (nearbyEnemyLord != null) {
-                val progress = s.siegeProgress + 0.36f
-                if (progress >= 1.0f && nearbyEnemyLord.factionId != null) {
-                    val attackerFac = nextFactions.firstOrNull { it.id == nearbyEnemyLord.factionId }
-                    val newOwner = attackerFac?.rulerName ?: nearbyEnemyLord.name
-                    newlyCapturedOwners[s.id] = nearbyEnemyLord.factionId to newOwner
+            val defendingLords = state.worldParties.filter { wp ->
+                wp.type == WorldPartyType.LORD &&
+                    wp.defeatedUntilDay <= day &&
+                    wp.totalHealthy >= 12 &&
+                    wp.factionId == s.factionId &&
+                    hypot(wp.x - s.x, wp.y - s.y) < 56f
+            }
+            val leadBesieger = attackingLords.maxByOrNull { it.totalHealthy }
+            val netAttackTroops = attackingLords.sumOf { it.totalHealthy } - (defendingLords.sumOf { it.totalHealthy } / 2)
+
+            if (leadBesieger != null && netAttackTroops >= 24) {
+                val progressStep = (0.28f + attackingLords.size * 0.14f + (attackingLords.sumOf { it.totalHealthy } / 240f)).coerceIn(0.32f, 0.72f)
+                val progress = s.siegeProgress + progressStep
+                if (progress >= 1.0f && leadBesieger.factionId != null) {
+                    val attackerFac = nextFactions.firstOrNull { it.id == leadBesieger.factionId }
+                    val newOwner = attackerFac?.rulerName ?: leadBesieger.name
+                    newlyCapturedOwners[s.id] = leadBesieger.factionId to newOwner
+                    conquestPairs.add(leadBesieger.factionId to s.factionId)
                     logs.add(0, CampaignLogEntry(day, "${attackerFac?.name ?: "An army"} stormed and conquered ${s.name}!", LogCategory.WAR))
-                    s.copy(
-                        factionId = nearbyEnemyLord.factionId,
+                    val captured = s.copy(
+                        factionId = leadBesieger.factionId,
                         ownerName = newOwner,
                         ownedByPlayer = false,
                         isUnderSiege = false,
                         besiegerFactionId = null,
                         siegeProgress = 0f,
+                        loyalty = (s.loyalty - 10).coerceAtLeast(25),
                         garrison = WorldCatalog.buildCultureGarrrison(attackerFac?.culture ?: s.culture, 42)
                     )
+                    if (leadBesieger.factionId == state.clan.allegianceFactionId &&
+                        state.clan.allegianceType == AllegianceType.VASSAL
+                    ) {
+                        capturedSettlementsForPlayerFac.add(captured)
+                    }
+                    captured
                 } else {
-                    s.copy(isUnderSiege = true, besiegerFactionId = nearbyEnemyLord.factionId, siegeProgress = progress)
+                    val nextGarrison = applyQuickSkirmishCasualties(s.garrison, 3 + attackingLords.size * 2)
+                    s.copy(
+                        isUnderSiege = true,
+                        besiegerFactionId = leadBesieger.factionId,
+                        siegeProgress = progress,
+                        garrison = nextGarrison
+                    )
                 }
             } else {
                 if (s.isUnderSiege) s.copy(isUnderSiege = false, besiegerFactionId = null, siegeProgress = 0f) else s
@@ -698,27 +884,176 @@ object CampaignEngine {
             } else s
         }.toMutableList()
 
+        // Apply Warscore & Exhaustion from conquered fiefs
+        var updatedTreatiesForConquest = state.treaties
+        conquestPairs.forEach { (attFacId, defFacId) ->
+            val dIdx = nextFactions.indexOfFirst { it.id == defFacId }
+            if (dIdx >= 0) {
+                nextFactions[dIdx] = nextFactions[dIdx].copy(
+                    warExhaustion = (nextFactions[dIdx].warExhaustion + 10).coerceAtMost(100)
+                )
+            }
+            updatedTreatiesForConquest = updatedTreatiesForConquest.map { t ->
+                if (t.involves(attFacId, defFacId) && t.stance == DiplomaticStance.WAR) {
+                    val delta = if (t.factionA == attFacId) 14 else -14
+                    t.copy(warScoreAtoB = (t.warScoreAtoB + delta).coerceIn(-100, 100))
+                } else t
+            }
+        }
+
+        // Sync live whereabouts for every living Noble for the Calradia Encyclopedia
+        val syncedNobles = state.nobles.map { n ->
+            if (!n.alive) n
+            else {
+                val wp = state.worldParties.firstOrNull { it.id == n.partyId && it.defeatedUntilDay <= day && it.totalHealthy > 0 }
+                val locId = if (wp != null) {
+                    nextSettlements.minByOrNull { hypot(it.x - wp.x, it.y - wp.y) }?.id ?: n.homeSettlementId
+                } else {
+                    n.homeSettlementId
+                }
+                n.copy(currentLocationId = locId)
+            }
+        }
+
         // Expire old quests
         val activeQuests = state.activeQuests.filter { it.expiresDay >= day }
 
-        val updatedPreDiplo = state.copy(
+        val infBonus = (if (BannerlordProgressionEngine.hasPerk(state.hero, "perk_ldr_authority")) 1 else 0) +
+            fameTierInfo(state.hero.fame).dailyInfluenceBonus
+        var updatedPreDiplo = state.copy(
             playerGold = gold,
             playerMorale = morale,
             playerTroops = healedTroops,
             inventoryGoods = updatedGoods,
             hero = nextHero,
+            clan = state.clan.copy(influence = state.clan.influence + infBonus),
+            nobles = syncedNobles,
             factions = nextFactions,
+            treaties = updatedTreatiesForConquest,
             settlements = nextSettlements,
             activeQuests = activeQuests,
             chronicle = logs.take(40)
         )
-        return DiplomacyEngine.dailyDiplomacyTick(updatedPreDiplo)
+        if (updatedPreDiplo.pendingFiefDistribution == null && capturedSettlementsForPlayerFac.isNotEmpty()) {
+            updatedPreDiplo = updatedPreDiplo.copy(
+                pendingFiefDistribution = buildFiefDistributionVote(updatedPreDiplo, capturedSettlementsForPlayerFac.first())
+            )
+        }
+        // Daily Bannerlord Skill XP
+        if (state.waitingInSettlementId == null) {
+            updatedPreDiplo = BannerlordProgressionEngine.grantSkillXp(updatedPreDiplo, BannerSkill.SCOUTING, 12, alsoHeroXp = 4)
+            if (state.hero.mountId != null) {
+                updatedPreDiplo = BannerlordProgressionEngine.grantSkillXp(updatedPreDiplo, BannerSkill.RIDING, 10, alsoHeroXp = 4)
+            }
+        }
+        updatedPreDiplo = BannerlordProgressionEngine.grantSkillXp(updatedPreDiplo, BannerSkill.STEWARD, 10, alsoHeroXp = 4)
+        updatedPreDiplo = BannerlordProgressionEngine.grantSkillXp(updatedPreDiplo, BannerSkill.LEADERSHIP, 8, alsoHeroXp = 4)
+
+        val afterWorkshops = WorkshopAndCaravanEngine.dailyWorkshopTick(updatedPreDiplo).first
+        val afterFamily = LegacyAndPoliticsEngine.processDailyFamilyTick(afterWorkshops)
+        val afterCaptives = LegacyAndPoliticsEngine.processAiCaptivesTick(afterFamily)
+        val afterStamina = SmithingEngine.recoverStamina(
+            afterCaptives,
+            if (state.waitingInSettlementId != null) 85 else 45
+        )
+        val afterDiplo = DiplomacyEngine.dailyDiplomacyTick(afterStamina)
+        val afterPolitics = LegacyAndPoliticsEngine.tickFactionPolitics(afterDiplo)
+        return QuestAndStoryEngine.evaluateStoryProgress(afterPolitics)
+    }
+
+    /**
+     * AI-vs-AI Lord defeat handler: Faction Leaders & normal Warchiefs follow exact same rules:
+     * ~20% escape, ~9% slain in battle (when battleDeathEnabled), otherwise captured by AI victor.
+     * Captured or slain Faction Leaders immediately trigger Royal Succession Election!
+     */
+    fun resolveAiLordDefeat(
+        state: CampaignState,
+        defeatedParty: WorldParty,
+        victorParty: WorldParty,
+        forcedOutcome: String? = null // null = RNG; "ESCAPED", "SLAIN", "CAPTURED" for testing
+    ): CampaignState {
+        val cleanDefeated = defeatedParty.name.removeSuffix("'s Host").trim()
+        val defeatedNoble = state.nobles.firstOrNull {
+            it.alive && (it.partyId == defeatedParty.id || it.name.equals(cleanDefeated, ignoreCase = true))
+        } ?: return state
+
+        val cleanVictor = victorParty.name.removeSuffix("'s Host").trim()
+        val victorNoble = state.nobles.firstOrNull {
+            it.alive && (it.partyId == victorParty.id || it.name.equals(cleanVictor, ignoreCase = true))
+        }
+
+        val outcome = forcedOutcome ?: run {
+            val r = Random.nextFloat()
+            when {
+                r < 0.20f -> "ESCAPED"
+                state.battleDeathEnabled && r < 0.29f -> "SLAIN"
+                else -> "CAPTURED"
+            }
+        }
+
+        return when (outcome) {
+            "ESCAPED" -> {
+                val log = CampaignLogEntry(
+                    state.day,
+                    "${defeatedNoble.title} ${defeatedNoble.name} escaped after defeat by ${victorParty.name}.",
+                    LogCategory.WAR
+                )
+                state.copy(chronicle = (listOf(log) + state.chronicle).take(40))
+            }
+            "SLAIN" -> {
+                LegacyAndPoliticsEngine.resolveNobleDeathOrExecution(
+                    state = state,
+                    victimNobleId = defeatedNoble.id,
+                    reasonSummary = "Fell in Battle vs ${victorParty.name}",
+                    killerName = victorNoble?.name ?: victorParty.name,
+                    killerNobleId = victorNoble?.id,
+                    killerFactionId = victorParty.factionId,
+                    isExecution = false
+                )
+            }
+            else -> {
+                val alreadyHeld = state.aiHeldPrisoners.any { it.prisonerNobleId == defeatedNoble.id }
+                if (alreadyHeld) return state
+                val capRecord = AiHeldPrisoner(
+                    id = "aicap_${defeatedNoble.id}_${state.day}",
+                    prisonerNobleId = defeatedNoble.id,
+                    prisonerName = defeatedNoble.name,
+                    prisonerFactionId = defeatedNoble.factionId,
+                    captorNobleId = victorNoble?.id,
+                    captorName = victorNoble?.let { "${it.title} ${it.name}" } ?: victorParty.name,
+                    captorFactionId = victorParty.factionId,
+                    capturedDay = state.day,
+                    wasRuler = defeatedNoble.isRuler
+                )
+                val log = CampaignLogEntry(
+                    state.day,
+                    "${victorParty.name} defeated and captured ${defeatedNoble.title} ${defeatedNoble.name}!",
+                    LogCategory.WAR
+                )
+                var next = state.copy(
+                    aiHeldPrisoners = state.aiHeldPrisoners + capRecord,
+                    chronicle = (listOf(log) + state.chronicle).take(40)
+                )
+                if (defeatedNoble.isRuler) {
+                    next = LegacyAndPoliticsEngine.triggerRulerSuccessionElection(
+                        next,
+                        defeatedNoble.factionId,
+                        defeatedNoble.name,
+                        "Captured by ${victorParty.name}"
+                    )
+                }
+                next
+            }
+        }
     }
 
     fun autoResolveBattle(state: CampaignState, briefing: BattleBriefing): BattleResult {
-        val effTactics = effectiveSkill(state, { it.tacticsBonus }, state.hero.tactics)
-        val effMed = effectiveSkill(state, { it.medicineBonus }, state.hero.medicine)
-        val playerPower = (briefing.playerTotalPower * (1f + effTactics * 0.04f)).roundToInt()
+        val tacticsLevel = BannerlordProgressionEngine.skillLevel(state.hero, BannerSkill.TACTICS)
+        val effTactics = effectiveSkill(state, { it.tacticsBonus }, max(state.hero.tactics, tacticsLevel / 14))
+        val surgeonLevel = BannerlordProgressionEngine.clanRoleBonusRating(state, ClanRole.SURGEON)
+        val effMed = effectiveSkill(state, { it.medicineBonus }, max(state.hero.medicine, surgeonLevel / 14))
+        val tightBonus = if (BannerlordProgressionEngine.hasPerk(state.hero, "perk_tac_tight")) 1.10f else 1f
+        val playerPower = (briefing.playerTotalPower * (1f + effTactics * 0.04f) * tightBonus).roundToInt()
         val enemyPower = briefing.enemyTotalPower.coerceAtLeast(10)
         val ratio = playerPower.toFloat() / enemyPower.toFloat()
         val winChance = (0.5f + (ratio - 1f) * 0.45f).coerceIn(0.08f, 0.96f)
@@ -732,7 +1067,8 @@ object CampaignEngine {
 
         val killedMap = mutableMapOf<String, Int>()
         val woundedMap = mutableMapOf<String, Int>()
-        val deathSurvivalChance = (0.35f + effMed * 0.06f).coerceAtMost(0.78f)
+        val medPerk = if (BannerlordProgressionEngine.hasPerk(state.hero, "perk_med_prev")) 0.14f else 0f
+        val deathSurvivalChance = (0.35f + effMed * 0.055f + medPerk).coerceAtMost(0.84f)
 
         state.playerTroops.forEach { stack ->
             val casualties = (stack.healthyCount * lossFraction * (0.7f + Random.nextFloat() * 0.6f)).roundToInt()
@@ -755,8 +1091,12 @@ object CampaignEngine {
             }
         } else emptyList()
 
+        val rogueryMult = 1f + BannerlordProgressionEngine.skillLevel(state.hero, BannerSkill.ROGUERY) * 0.005f +
+            if (BannerlordProgressionEngine.hasPerk(state.hero, "perk_rog_loot")) 0.25f else 0f
         val isCaravan = briefing.enemyName.contains("Caravan", ignoreCase = true)
-        val lootGold = if (won) (if (isCaravan) 340 else 120) + totalEnemySoldiers * 18 + Random.nextInt(90) else 0
+        val lootGold = if (won) {
+            (((if (isCaravan) 340 else 120) + totalEnemySoldiers * 18 + Random.nextInt(90)) * rogueryMult).roundToInt()
+        } else 0
         val lootGoods = if (won) {
             if (isCaravan) {
                 mapOf(
@@ -774,6 +1114,22 @@ object CampaignEngine {
 
         val renown = if (won) (6 + (enemyPower / playerPower.coerceAtLeast(1)) * 6).coerceIn(5, 35) else 0
         val influence = if (won && state.clan.allegianceFactionId != null) renown / 2 + 2 else 0
+        val troopXpMult = if (BannerlordProgressionEngine.hasPerk(state.hero, "perk_ldr_inspire")) 1.25f else 1f
+
+        val rulerNobles = state.nobles.filter { it.alive && it.isRuler }
+        val involvedRulerIds = if (briefing.battleType != BattleType.TOURNAMENT) {
+            state.worldParties
+                .filter { wp ->
+                    wp.type == WorldPartyType.LORD &&
+                        wp.defeatedUntilDay <= state.day &&
+                        wp.totalHealthy > 0 &&
+                        (wp.id == briefing.enemyPartyId || hypot(wp.x - state.playerX, wp.y - state.playerY) < 185f)
+                }
+                .mapNotNull { wp ->
+                    rulerNobles.firstOrNull { r -> r.partyId == wp.id || wp.name.startsWith(r.name, ignoreCase = true) }?.id
+                }
+                .distinct()
+        } else emptyList()
 
         return BattleResult(
             victory = won,
@@ -791,7 +1147,10 @@ object CampaignEngine {
             renownGained = renown,
             influenceGained = influence,
             heroXpGained = if (won) 45 + totalEnemySoldiers * 3 else 15,
-            troopXpGained = if (won) 55 + totalEnemySoldiers * 6 else 20
+            troopXpGained = ((if (won) 55 + totalEnemySoldiers * 6 else 20) * troopXpMult).roundToInt(),
+            heroFatalBlow = !won && briefing.battleType != BattleType.TOURNAMENT && Random.nextFloat() < 0.08f,
+            enemyCommanderSlainInBattle = won && state.battleDeathEnabled && briefing.battleType != BattleType.TOURNAMENT && Random.nextFloat() < 0.09f,
+            participatingRulerIds = involvedRulerIds
         )
     }
 
@@ -836,86 +1195,141 @@ object CampaignEngine {
             nextGoods[k] = (nextGoods[k] ?: 0) + v
         }
 
-        // Hero XP & Level-up
-        var heroXp = state.hero.xp + result.heroXpGained
-        var heroLevel = state.hero.level
-        var skillPts = state.hero.skillPoints
-        var maxHp = state.hero.maxHp
-        while (heroXp >= xpForNextHeroLevel(heroLevel)) {
-            heroXp -= xpForNextHeroLevel(heroLevel)
-            heroLevel++
-            skillPts += 2
-            maxHp += 10
-        }
+        // Hero Fame & Fatal Battle Blow Check
         val myFac = state.factions.firstOrNull { it.id == state.clan.allegianceFactionId }
         val fameBonusMult = if (myFac != null && KingdomPolicy.SACRED_MAJESTY in myFac.activePolicies) 1.2f else 1f
         val fameEarned = (result.renownGained * fameBonusMult).roundToInt()
+        val fatalDeath = result.heroFatalBlow && state.battleDeathEnabled && result.battleType != BattleType.TOURNAMENT
 
         val nextHero = state.hero.copy(
-            level = heroLevel,
-            xp = heroXp,
-            skillPoints = skillPts,
             fame = state.hero.fame + fameEarned,
-            maxHp = maxHp,
-            currentHp = if (result.victory) state.hero.currentHp.coerceAtLeast(25) else (maxHp * 0.35f).roundToInt()
+            alive = if (fatalDeath) false else state.hero.alive,
+            deathReason = if (fatalDeath) "Slain in combat against ${result.enemyName}." else state.hero.deathReason,
+            currentHp = if (fatalDeath) 0 else if (result.victory) state.hero.currentHp.coerceAtLeast(25) else (state.hero.maxHp * 0.35f).roundToInt()
         )
 
-        // Clan Renown & Tier
+        // Clan Renown, Tier, Influence & Vassal Merit
         val nextRenown = state.clan.renown + result.renownGained
         var nextTier = state.clan.tier
         while (nextTier < 6 && nextRenown >= renownForNextClanTier(nextTier)) {
             nextTier++
         }
+        val meritEarned = if (result.victory &&
+            (state.clan.allegianceType == AllegianceType.VASSAL || state.clan.allegianceType == AllegianceType.MERCENARY)
+        ) {
+            when (result.battleType) {
+                BattleType.SIEGE_ASSAULT -> 18
+                BattleType.SIEGE_DEFENSE -> 16
+                BattleType.FIELD_BATTLE -> 8 + (result.allyKills / 8).coerceAtMost(10)
+                else -> 3
+            }
+        } else 0
         val nextClan = state.clan.copy(
             renown = nextRenown,
             tier = nextTier,
-            influence = state.clan.influence + result.influenceGained
+            influence = state.clan.influence + result.influenceGained,
+            vassalMerit = state.clan.vassalMerit + meritEarned
         )
 
-        // Defeat enemy world party, capture noble Lord, or capture besieged settlement
+        // Defeat enemy world party, capture noble Warchief (including Faction Leader when Player is present!), or capture/defend besieged settlement
         val defeatedParty = state.worldParties.firstOrNull { it.id == result.enemyPartyId }
-        val nextParties = state.worldParties.map { wp ->
+        val nextParties = state.worldParties.mapNotNull { wp ->
             if (wp.id == result.enemyPartyId && result.victory) {
-                wp.copy(troops = emptyList(), defeatedUntilDay = state.day + 10)
+                if (wp.id.startsWith("bandit_kidnap_")) null
+                else wp.copy(troops = emptyList(), defeatedUntilDay = state.day + 10)
             } else wp
         }
 
         val logs = state.chronicle.toMutableList()
+        if (fatalDeath) {
+            logs.add(0, CampaignLogEntry(state.day, "TRAGEDY! ${state.hero.name} fell fatally in battle against ${result.enemyName}!", LogCategory.CLAN))
+        }
         var nextCapturedLords = state.capturedLords
+        var capturedRulerInfo: Triple<String, String, String>? = null
+        var slainLordNobleInfo: Pair<String, String>? = null
         if (result.victory && defeatedParty != null && defeatedParty.type == WorldPartyType.LORD) {
-            val enemyFac = state.factions.firstOrNull { it.id == defeatedParty.factionId }
-            val captured = CapturedLord(
-                id = "cap_${defeatedParty.id}_${state.day}",
-                sourcePartyId = defeatedParty.id,
-                name = defeatedParty.name.removeSuffix("'s Host"),
-                factionId = defeatedParty.factionId,
-                culture = enemyFac?.culture ?: defeatedParty.homeCulture ?: CultureId.EMPIRE,
-                level = 8 + (defeatedParty.totalCount / 10).coerceIn(1, 10),
-                ransomValue = 1400 + defeatedParty.totalCount * 24,
-                capturedDay = state.day
-            )
-            if (nextCapturedLords.none { it.sourcePartyId == defeatedParty.id }) {
-                nextCapturedLords = nextCapturedLords + captured
-                logs.add(0, CampaignLogEntry(state.day, "Captured noble commander ${captured.name} in chains!", LogCategory.WAR))
+            val cleanWarchiefName = defeatedParty.name.removeSuffix("'s Host").trim()
+            val matchedNoble = state.nobles.firstOrNull {
+                it.alive && (it.partyId == defeatedParty.id || it.name.equals(cleanWarchiefName, ignoreCase = true))
+            }
+            if (result.enemyCommanderEscaped) {
+                logs.add(0, CampaignLogEntry(state.day, "$cleanWarchiefName reached the Escape Zone and evaded capture!", LogCategory.WAR))
+            } else if (result.enemyCommanderSlainInBattle && state.battleDeathEnabled && matchedNoble != null) {
+                slainLordNobleInfo = matchedNoble.id to "Slain in Battle vs ${state.hero.name}"
+            } else {
+                val enemyFac = state.factions.firstOrNull { it.id == defeatedParty.factionId }
+                val matchedRuler = matchedNoble?.takeIf { it.isRuler }
+                val wasRuler = matchedRuler != null || (enemyFac != null && cleanWarchiefName.equals(enemyFac.rulerName, ignoreCase = true))
+                val captured = CapturedLord(
+                    id = "cap_${defeatedParty.id}_${state.day}",
+                    sourcePartyId = defeatedParty.id,
+                    name = cleanWarchiefName,
+                    factionId = defeatedParty.factionId,
+                    culture = enemyFac?.culture ?: defeatedParty.homeCulture ?: CultureId.EMPIRE,
+                    level = 8 + (defeatedParty.totalCount / 10).coerceIn(1, 10),
+                    ransomValue = if (wasRuler) 3200 + defeatedParty.totalCount * 28 else 1400 + defeatedParty.totalCount * 24,
+                    capturedDay = state.day,
+                    wasRuler = wasRuler
+                )
+                if (nextCapturedLords.none { it.sourcePartyId == defeatedParty.id }) {
+                    nextCapturedLords = nextCapturedLords + captured
+                    logs.add(0, CampaignLogEntry(state.day, "Captured ${if (wasRuler) "Sovereign " else "noble warchief "}${captured.name} in chains!", LogCategory.WAR))
+                    if (wasRuler && defeatedParty.factionId != null) {
+                        capturedRulerInfo = Triple(defeatedParty.factionId, matchedRuler?.name ?: captured.name, "Captured in Battle")
+                    }
+                }
+            }
+        }
+
+        // If the Player fought alongside their Faction Leader and LOST, the allied Faction Leader can be slain or captured -> triggering succession election!
+        if (!result.victory && result.battleType != BattleType.TOURNAMENT && result.participatingRulerIds.isNotEmpty() && myFac != null) {
+            val alliedRuler = state.nobles.firstOrNull {
+                it.id in result.participatingRulerIds && it.alive && it.isRuler && it.factionId == myFac.id
+            }
+            if (alliedRuler != null) {
+                val roll = Random.nextFloat()
+                if (state.battleDeathEnabled && roll < 0.14f) {
+                    slainLordNobleInfo = alliedRuler.id to "Fell in Battle vs ${result.enemyName}"
+                } else if (roll < 0.65f) {
+                    capturedRulerInfo = Triple(alliedRuler.factionId, alliedRuler.name, "Captured in Battle")
+                    logs.add(0, CampaignLogEntry(state.day, "${alliedRuler.name} fell into enemy hands during the defeat!", LogCategory.WAR))
+                }
             }
         }
 
         var nextSettlements = state.settlements
+        var fiefVoteToCreate: FiefDistributionVote? = state.pendingFiefDistribution
         if (result.victory && result.settlementId != null && result.battleType == BattleType.SIEGE_ASSAULT) {
             val playerFac = state.clan.allegianceFactionId ?: "player_kingdom"
+            val isVassalOfKing = state.clan.allegianceType == AllegianceType.VASSAL && myFac != null
+            val defaultOwnerName = if (isVassalOfKing) myFac!!.rulerName else state.hero.name
+            val directPlayerOwned = !isVassalOfKing
             nextSettlements = state.settlements.map { s ->
                 if (s.id == result.settlementId) {
                     logs.add(0, CampaignLogEntry(state.day, "${state.hero.name} stormed and captured ${s.name}!", LogCategory.WAR))
                     s.copy(
                         factionId = playerFac,
-                        ownerName = state.hero.name,
-                        ownedByPlayer = true,
+                        ownerName = defaultOwnerName,
+                        ownedByPlayer = directPlayerOwned,
                         isUnderSiege = false,
                         siegeProgress = 0f,
                         garrison = WorldCatalog.buildCultureGarrrison(state.hero.culture, 28)
                     )
                 } else if (s.type == SettlementType.VILLAGE && s.boundTownId == result.settlementId) {
-                    s.copy(factionId = playerFac, ownerName = state.hero.name, ownedByPlayer = true)
+                    s.copy(factionId = playerFac, ownerName = defaultOwnerName, ownedByPlayer = directPlayerOwned)
+                } else s
+            }
+            if (isVassalOfKing) {
+                val capSettlement = nextSettlements.firstOrNull { it.id == result.settlementId }
+                if (capSettlement != null && fiefVoteToCreate == null) {
+                    fiefVoteToCreate = buildFiefDistributionVote(state.copy(settlements = nextSettlements, clan = nextClan), capSettlement)
+                }
+            }
+        } else if (result.victory && result.settlementId != null && result.battleType == BattleType.SIEGE_DEFENSE) {
+            nextSettlements = state.settlements.map { s ->
+                if (s.id == result.settlementId) {
+                    logs.add(0, CampaignLogEntry(state.day, "${state.hero.name} defended ${s.name} and broke the siege!", LogCategory.WAR))
+                    s.copy(isUnderSiege = false, besiegerFactionId = null, siegeProgress = 0f)
                 } else s
             }
         } else if (result.victory) {
@@ -924,16 +1338,81 @@ object CampaignEngine {
             logs.add(0, CampaignLogEntry(state.day, "Defeated by ${result.enemyName}. Regroup and recover.", LogCategory.BATTLE))
         }
 
-        // Update Active Quests
-        val nextQuests = state.activeQuests.map { q ->
-            if (result.victory && q.type == QuestType.HUNT_BANDITS && result.battleType == BattleType.BANDIT_AMBUSH) {
-                q.copy(progress = (q.progress + 1).coerceAtMost(q.targetCount))
-            } else if (result.victory && q.type == QuestType.BOUNTY_LORD && result.enemyFactionId == q.targetFactionOrGoodId) {
-                q.copy(progress = (q.progress + 1).coerceAtMost(q.targetCount))
-            } else q
+        // Player Capture & Family/Kingdom Rescue Banner upon defeat in non-tournament battle (if still alive)
+        val newCaptivity = if (!result.victory && result.battleType != BattleType.TOURNAMENT && !fatalDeath) {
+            val roguery = BannerlordProgressionEngine.skillLevel(state.hero, BannerSkill.ROGUERY)
+            val baseDemand = 380 + state.hero.level * 65 + state.clan.tier * 130 - roguery * 2
+            val fairDemand = baseDemand.coerceIn(250, 4200)
+
+            val rescueSources = mutableListOf<String>()
+            val brotherAlive = state.clan.companionIds.contains(state.story.brotherCompanionId) ||
+                state.clan.siblings.any { it.id == "sib_brother" }
+            if (brotherAlive) rescueSources.add("${state.story.brotherName} (Brother)")
+            state.clan.spouse?.let { rescueSources.add("${it.name} (Spouse)") }
+            val adultHeirs = state.clan.children.count { it.age >= 16 }
+            if (adultHeirs > 0) rescueSources.add("$adultHeirs Adult Heir(s)")
+            if (state.dispatchedCommanders.isNotEmpty()) rescueSources.add("${state.dispatchedCommanders.size} Commander(s)")
+            if (state.clan.allegianceFactionId != null && myFac != null) {
+                val allyCount = state.nobles.count { it.alive && it.factionId == myFac.id }
+                if (allyCount > 0) rescueSources.add("${myFac.name} Warchiefs")
+            }
+
+            val rescueActive = rescueSources.isNotEmpty()
+            val labelText = if (rescueActive) {
+                rescueSources.joinToString(", ")
+            } else {
+                "Loyal Retainers & Caravan Stragglers"
+            }
+            val noteText = if (rescueActive) {
+                "Riders carry word of your chains! $labelText raised a rescue banner to hunt ${result.enemyName}."
+            } else {
+                "You are marched in chains by ${result.enemyName}. Attempt a break-out, await stragglers, or bribe the sentries."
+            }
+            if (rescueActive) {
+                logs.add(0, CampaignLogEntry(state.day, "RESCUE BANNER: $labelText rode out to free ${state.hero.name} from ${result.enemyName}!", LogCategory.WAR))
+            }
+            PlayerCaptivityState(
+                captorName = result.enemyName,
+                captorFactionId = result.enemyFactionId,
+                captorPartyId = result.enemyPartyId,
+                ransomDemandGold = fairDemand,
+                capturedDay = state.day,
+                daysInCaptivity = 0,
+                escapeAttempts = 0,
+                rescueProgress = if (rescueActive) 15 else 5,
+                rescueBannerActive = rescueActive,
+                rescueSourceLabel = labelText,
+                statusNote = noteText
+            )
+        } else state.pendingCaptivity
+
+        // Update Active Quests & Conspiracy Counter
+        val defeatedSisterCaptors = result.victory &&
+            (result.enemyPartyId == "party_sister_captors" || result.enemyName.contains("Radagos", ignoreCase = true))
+        val defeatedConspiracy = result.victory &&
+            (result.enemyName.contains("Conspiracy", ignoreCase = true) || result.enemyPartyId?.startsWith("party_conspiracy_") == true)
+        val nextConspiracyDefeated = state.story.conspiracyRaidsDefeated + if (defeatedConspiracy) 1 else 0
+        if (defeatedSisterCaptors) {
+            logs.add(0, CampaignLogEntry(state.day, "VICTORY AT RADAGOS'S CAMP! Claim the quest reward to reunite with ${state.story.sisterName}!", LogCategory.CLAN))
         }
 
-        val postResult = state.copy(
+        val nextQuests = state.activeQuests.map { q ->
+            when {
+                defeatedSisterCaptors && (q.id == "q_story_sister_hostage" || q.targetFactionOrGoodId == "STORY_SISTER") ->
+                    q.copy(progress = q.targetCount)
+                result.victory && q.type == QuestType.HUNT_BANDITS && result.battleType == BattleType.BANDIT_AMBUSH ->
+                    q.copy(progress = (q.progress + 1).coerceAtMost(q.targetCount))
+                result.victory && q.type == QuestType.BOUNTY_LORD && result.enemyFactionId == q.targetFactionOrGoodId ->
+                    q.copy(progress = (q.progress + 1).coerceAtMost(q.targetCount))
+                result.victory && q.type == QuestType.RESCUE_CAPTIVE && result.enemyPartyId == q.targetPartyId ->
+                    q.copy(progress = q.targetCount)
+                result.victory && q.type == QuestType.AID_IN_WAR && result.enemyFactionId == q.targetFactionOrGoodId ->
+                    q.copy(progress = (q.progress + 1).coerceAtMost(q.targetCount))
+                else -> q
+            }
+        }
+
+        var postResult = state.copy(
             playerGold = state.playerGold + result.lootGold,
             playerMorale = (state.playerMorale + if (result.victory) 8 else -14).coerceIn(10, 100),
             playerTroops = if (nextTroops.isEmpty()) listOf(PartyTroopStack(WorldCatalog.starterRecruitFor(state.hero.culture), 4)) else nextTroops,
@@ -942,12 +1421,321 @@ object CampaignEngine {
             inventoryGoods = nextGoods,
             hero = nextHero,
             clan = nextClan,
+            story = state.story.copy(conspiracyRaidsDefeated = nextConspiracyDefeated),
             worldParties = nextParties,
             settlements = nextSettlements,
             activeQuests = nextQuests,
+            pendingFiefDistribution = fiefVoteToCreate,
+            pendingCaptivity = newCaptivity,
             chronicle = logs.take(40)
         )
-        return DiplomacyEngine.recordBattleWarScore(postResult, result.enemyFactionId, result.victory)
+
+        // Distribute Bannerlord Skill XP from Battle!
+        val weaponItem = WorldCatalog.findEquipment(state, state.hero.weaponId)
+        val weaponSkill = when (weaponItem?.weaponKind) {
+            WeaponKind.BOW -> BannerSkill.BOW
+            WeaponKind.POLEARM -> BannerSkill.POLEARM
+            WeaponKind.TWO_HANDED -> BannerSkill.TWO_HANDED
+            else -> BannerSkill.ONE_HANDED
+        }
+        val xpBase = result.heroXpGained
+        postResult = BannerlordProgressionEngine.grantSkillXp(postResult, weaponSkill, (xpBase * 0.7f).roundToInt(), alsoHeroXp = xpBase)
+        postResult = BannerlordProgressionEngine.grantSkillXp(postResult, BannerSkill.TACTICS, (xpBase * 0.45f).roundToInt(), alsoHeroXp = 0)
+        postResult = BannerlordProgressionEngine.grantSkillXp(postResult, BannerSkill.LEADERSHIP, (xpBase * 0.40f).roundToInt(), alsoHeroXp = 0)
+        if (result.playerLossesWounded.isNotEmpty() || result.playerLossesKilled.isNotEmpty()) {
+            postResult = BannerlordProgressionEngine.grantSkillXp(postResult, BannerSkill.MEDICINE, 32, alsoHeroXp = 0)
+        }
+        if (result.victory) {
+            postResult = BannerlordProgressionEngine.grantSkillXp(postResult, BannerSkill.ROGUERY, 22, alsoHeroXp = 0)
+        }
+        if (result.battleType == BattleType.SIEGE_ASSAULT || result.battleType == BattleType.SIEGE_DEFENSE) {
+            postResult = BannerlordProgressionEngine.grantSkillXp(postResult, BannerSkill.ENGINEERING, 55, alsoHeroXp = 0)
+        }
+
+        // Trigger Battle Death (and Succession Election if Ruler!) or Capture Election
+        if (slainLordNobleInfo != null) {
+            postResult = LegacyAndPoliticsEngine.resolveNobleDeathOrExecution(
+                state = postResult,
+                victimNobleId = slainLordNobleInfo.first,
+                reasonSummary = slainLordNobleInfo.second,
+                killerName = if (result.victory) state.hero.name else result.enemyName,
+                killerFactionId = if (result.victory) state.clan.allegianceFactionId else result.enemyFactionId,
+                isExecution = false
+            )
+        } else if (capturedRulerInfo != null) {
+            postResult = LegacyAndPoliticsEngine.triggerRulerSuccessionElection(
+                postResult,
+                capturedRulerInfo.first,
+                capturedRulerInfo.second,
+                capturedRulerInfo.third
+            )
+        }
+
+        val afterDiplo = DiplomacyEngine.recordBattleWarScore(postResult, result.enemyFactionId, result.victory)
+        return QuestAndStoryEngine.evaluateStoryProgress(afterDiplo)
+    }
+
+    fun payCaptivityBribe(state: CampaignState): Pair<CampaignState, String> {
+        val cap = state.pendingCaptivity ?: return state to "You are not held captive."
+        if (state.playerGold < cap.ransomDemandGold) {
+            return state to "Need ${cap.ransomDemandGold} Denars to bribe ${cap.captorName}'s guards!"
+        }
+        val nearestTown = state.settlements
+            .filter { it.type == SettlementType.TOWN }
+            .minByOrNull { hypot(it.x - state.playerX, it.y - state.playerY) }
+        val (rx, ry) = if (nearestTown != null) {
+            CalradiaNavGraph.clampToNearestLand(nearestTown.x + 28f, nearestTown.y + 18f)
+        } else {
+            CalradiaNavGraph.clampToNearestLand(state.playerX, state.playerY)
+        }
+        val log = CampaignLogEntry(
+            state.day,
+            "BRIBE & FREEDOM: ${state.hero.name} paid ${cap.ransomDemandGold} Denars to buy release from ${cap.captorName}.",
+            LogCategory.CLAN
+        )
+        return state.copy(
+            playerGold = state.playerGold - cap.ransomDemandGold,
+            playerX = rx,
+            playerY = ry,
+            targetX = rx,
+            targetY = ry,
+            targetWaypoints = emptyList(),
+            pendingCaptivity = null,
+            hero = state.hero.copy(currentHp = maxOf(45, state.hero.currentHp)),
+            chronicle = (listOf(log) + state.chronicle).take(40)
+        ) to "Paid ${cap.ransomDemandGold} Denars bribe and regained your freedom near ${nearestTown?.name ?: "friendly lands"}!"
+    }
+
+    fun endureCaptivityEscape(state: CampaignState): Pair<CampaignState, String> {
+        val cap = state.pendingCaptivity ?: return state to "You are not held captive."
+        val daysHeld = 3 + Random.nextInt(3)
+        val nearestFriendly = state.settlements
+            .filter { it.factionId == state.clan.allegianceFactionId || it.type == SettlementType.VILLAGE }
+            .minByOrNull { hypot(it.x - state.playerX, it.y - state.playerY) }
+        val (rx, ry) = if (nearestFriendly != null) {
+            CalradiaNavGraph.clampToNearestLand(nearestFriendly.x + 24f, nearestFriendly.y + 18f)
+        } else {
+            CalradiaNavGraph.clampToNearestLand(state.playerX, state.playerY)
+        }
+        val log = CampaignLogEntry(
+            state.day + daysHeld,
+            "ESCAPED CAPTIVITY: After $daysHeld days in ${cap.captorName}'s train, ${state.hero.name} slipped away at night!",
+            LogCategory.CLAN
+        )
+        return state.copy(
+            day = state.day + daysHeld,
+            playerX = rx,
+            playerY = ry,
+            targetX = rx,
+            targetY = ry,
+            targetWaypoints = emptyList(),
+            pendingCaptivity = null,
+            hero = state.hero.copy(currentHp = maxOf(50, state.hero.currentHp)),
+            chronicle = (listOf(log) + state.chronicle).take(40)
+        ) to "Slipped past ${cap.captorName}'s sentries after $daysHeld days in captivity!"
+    }
+
+    /**
+     * Endure 2 days in chains while Family (Elder Brother/Spouse/Heirs), Dispatched Commanders,
+     * and Allied Kingdom Warchiefs march under a Rescue Banner to ambush the captor camp!
+     */
+    fun awaitCaptiveRescue(state: CampaignState): Pair<CampaignState, String> {
+        val cap = state.pendingCaptivity ?: return state to "You are not held captive."
+        var working = state
+        repeat(2) {
+            working = processDailyTick(working.copy(day = working.day + 1))
+        }
+
+        val myFac = working.factions.firstOrNull { it.id == working.clan.allegianceFactionId }
+        val brotherAlive = working.clan.companionIds.contains(working.story.brotherCompanionId) ||
+            working.clan.siblings.any { it.id == "sib_brother" }
+        var gain = 14
+        if (brotherAlive) gain += 26
+        if (working.clan.spouse != null) gain += 18
+        gain += working.clan.children.count { it.age >= 16 } * 12
+        gain += working.dispatchedCommanders.size * 15
+        if (myFac != null && working.nobles.any { it.alive && it.factionId == myFac.id }) gain += 24
+
+        val nextProgress = (cap.rescueProgress + gain).coerceAtMost(100)
+        if (nextProgress >= 100) {
+            val safeSettlement = working.settlements
+                .filter { it.factionId == working.clan.allegianceFactionId || it.type == SettlementType.TOWN }
+                .minByOrNull { hypot(it.x - working.playerX, it.y - working.playerY) }
+            val (rx, ry) = if (safeSettlement != null) {
+                CalradiaNavGraph.clampToNearestLand(safeSettlement.x + 26f, safeSettlement.y + 18f)
+            } else {
+                CalradiaNavGraph.clampToNearestLand(working.playerX, working.playerY)
+            }
+            val bannerName = cap.rescueSourceLabel.orEmpty().ifBlank { "Family & Allied Retainers" }
+            val log = CampaignLogEntry(
+                working.day,
+                "RESCUE BANNER TRIUMPH! $bannerName ambushed ${cap.captorName} and freed ${working.hero.name}!",
+                LogCategory.WAR
+            )
+            val bonusRecruit = PartyTroopStack(WorldCatalog.starterRecruitFor(working.hero.culture), 6)
+            return working.copy(
+                playerX = rx,
+                playerY = ry,
+                targetX = rx,
+                targetY = ry,
+                targetWaypoints = emptyList(),
+                pendingCaptivity = null,
+                playerTroops = working.playerTroops + bonusRecruit,
+                hero = working.hero.copy(
+                    currentHp = maxOf(65, working.hero.currentHp),
+                    fame = working.hero.fame + 18
+                ),
+                clan = working.clan.copy(renown = working.clan.renown + 12),
+                chronicle = (listOf(log) + working.chronicle).take(40)
+            ) to "$bannerName shattered ${cap.captorName}'s camp and rescued you (+18 Fame, +6 loyal recruits)!"
+        }
+
+        val updatedCap = cap.copy(
+            daysInCaptivity = cap.daysInCaptivity + 2,
+            rescueProgress = nextProgress,
+            rescueBannerActive = true,
+            statusNote = "${cap.rescueSourceLabel} closed distance (+${gain}%). Rescue readiness at ${nextProgress}%."
+        )
+        return working.copy(pendingCaptivity = updatedCap) to
+            "Your rescue column draws closer (+2 days, ${nextProgress}% ready)!"
+    }
+
+    /**
+     * Skill-checked midnight jailbreak attempt using Roguery, Tactics, and Athletics.
+     */
+    fun attemptCaptiveEscape(state: CampaignState): Pair<CampaignState, String> {
+        val cap = state.pendingCaptivity ?: return state to "You are not held captive."
+        val roguery = BannerlordProgressionEngine.skillLevel(state.hero, BannerSkill.ROGUERY)
+        val tactics = BannerlordProgressionEngine.skillLevel(state.hero, BannerSkill.TACTICS)
+        val athletics = BannerlordProgressionEngine.skillLevel(state.hero, BannerSkill.ATHLETICS)
+        val chance = (34 + roguery / 3 + tactics / 5 + athletics / 5 - cap.escapeAttempts * 8).coerceIn(15, 88)
+
+        if (Random.nextInt(100) < chance) {
+            val safeSettlement = state.settlements
+                .filter { it.factionId == state.clan.allegianceFactionId || it.type == SettlementType.VILLAGE }
+                .minByOrNull { hypot(it.x - state.playerX, it.y - state.playerY) }
+            val (rx, ry) = if (safeSettlement != null) {
+                CalradiaNavGraph.clampToNearestLand(safeSettlement.x + 22f, safeSettlement.y + 18f)
+            } else {
+                CalradiaNavGraph.clampToNearestLand(state.playerX, state.playerY)
+            }
+            val log = CampaignLogEntry(
+                state.day,
+                "JAILBREAK: ${state.hero.name} picked their chains and vanished from ${cap.captorName}'s camp!",
+                LogCategory.CLAN
+            )
+            var escaped = state.copy(
+                playerX = rx,
+                playerY = ry,
+                targetX = rx,
+                targetY = ry,
+                targetWaypoints = emptyList(),
+                pendingCaptivity = null,
+                hero = state.hero.copy(currentHp = maxOf(55, state.hero.currentHp), fame = state.hero.fame + 6),
+                chronicle = (listOf(log) + state.chronicle).take(40)
+            )
+            escaped = BannerlordProgressionEngine.grantSkillXp(escaped, BannerSkill.ROGUERY, 30)
+            escaped = BannerlordProgressionEngine.grantSkillXp(escaped, BannerSkill.TACTICS, 15)
+            return escaped to "Escape succeeded ($chance% odds)! You slipped past ${cap.captorName}'s watchfires."
+        }
+
+        val afterDay = processDailyTick(state.copy(day = state.day + 1))
+        val boostedRescue = (cap.rescueProgress + 18).coerceAtMost(99)
+        val nextCap = cap.copy(
+            daysInCaptivity = cap.daysInCaptivity + 1,
+            escapeAttempts = cap.escapeAttempts + 1,
+            rescueProgress = boostedRescue,
+            statusNote = "Escape foiled ($chance% odds), yet your guards scattered clues (+18% Rescue Banner)."
+        )
+        return afterDay.copy(pendingCaptivity = nextCap) to
+            "Guards caught you slipping the perimeter ($chance% odds). Rescue Banner reaches $boostedRescue%!"
+    }
+
+    fun buildFiefDistributionVote(state: CampaignState, settlement: Settlement): FiefDistributionVote {
+        val facId = settlement.factionId
+        val fac = state.factions.firstOrNull { it.id == facId }
+        val playerFiefCount = state.settlements.count { it.ownedByPlayer && it.type != SettlementType.VILLAGE }
+        val rulerFavor = state.nobles.firstOrNull { it.alive && it.isRuler && it.factionId == facId }?.favorWithPlayer ?: 0
+        val playerVotes = (1 + state.clan.tier + (state.clan.vassalMerit / 30) + (rulerFavor / 15) + if (playerFiefCount == 0) 2 else 0)
+            .coerceAtLeast(1)
+
+        val candidates = mutableListOf(
+            FiefCandidate(
+                candidateId = "PLAYER",
+                name = state.hero.name,
+                clanName = state.clan.clanName,
+                isPlayer = true,
+                existingFiefCount = playerFiefCount,
+                meritScore = state.clan.vassalMerit,
+                baseVotes = playerVotes
+            )
+        )
+        state.nobles
+            .filter { it.alive && it.factionId == facId }
+            .sortedByDescending { if (it.isRuler) 10 else it.charisma }
+            .take(2)
+            .forEach { warchief ->
+                val fCount = state.settlements.count { it.type != SettlementType.VILLAGE && it.ownerName.equals(warchief.name, ignoreCase = true) }
+                candidates.add(
+                    FiefCandidate(
+                        candidateId = warchief.id,
+                        name = warchief.name,
+                        clanName = warchief.clanName,
+                        isPlayer = false,
+                        existingFiefCount = fCount,
+                        meritScore = warchief.loyaltyToRuler + warchief.prowess * 5,
+                        baseVotes = (1 + warchief.charisma / 2 + if (fCount == 0) 2 else 0).coerceAtLeast(1)
+                    )
+                )
+            }
+        return FiefDistributionVote(
+            settlementId = settlement.id,
+            settlementName = settlement.name,
+            factionId = facId,
+            factionName = fac?.name ?: "Kingdom",
+            candidates = candidates,
+            playerMeritScore = state.clan.vassalMerit
+        )
+    }
+
+    fun resolveFiefDistribution(state: CampaignState, candidateId: String, extraInfluenceSpent: Int): Pair<CampaignState, String> {
+        val vote = state.pendingFiefDistribution ?: return state to "No active fief council."
+        val spent = extraInfluenceSpent.coerceIn(0, state.clan.influence)
+        val bonusVotes = spent / 12
+        val ranked = vote.candidates.map { c ->
+            c to (c.baseVotes + if (c.candidateId == candidateId) bonusVotes + 2 else 0)
+        }
+        val winner = ranked.maxByOrNull { it.second }!!.first
+
+        val nextSettlements = state.settlements.map { s ->
+            when {
+                s.id == vote.settlementId -> s.copy(
+                    ownerName = winner.name,
+                    ownedByPlayer = winner.isPlayer
+                )
+                s.type == SettlementType.VILLAGE && s.boundTownId == vote.settlementId -> s.copy(
+                    ownerName = winner.name,
+                    ownedByPlayer = winner.isPlayer
+                )
+                else -> s
+            }
+        }
+        val msg = if (winner.isPlayer) {
+            "FIEF AWARDED! ${vote.factionName}'s Council granted ${vote.settlementName} to ${state.hero.name}'s clan!"
+        } else {
+            "${vote.factionName}'s Council awarded ${vote.settlementName} to Warchief ${winner.name}."
+        }
+        val log = CampaignLogEntry(state.day, msg, LogCategory.POLITICS)
+        return state.copy(
+            settlements = nextSettlements,
+            clan = state.clan.copy(
+                influence = state.clan.influence - spent,
+                renown = state.clan.renown + if (winner.isPlayer) 25 else 5
+            ),
+            hero = state.hero.copy(fame = state.hero.fame + if (winner.isPlayer) 20 else 4),
+            pendingFiefDistribution = null,
+            chronicle = (listOf(log) + state.chronicle).take(40)
+        ) to msg
     }
 
     fun promoteTroop(state: CampaignState, fromId: String, toId: String, count: Int = 1): CampaignState {

@@ -1,10 +1,13 @@
 package com.example.ui.screens
 
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
@@ -15,6 +18,8 @@ import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.sp
 import com.example.model.*
 import com.example.ui.theme.*
@@ -23,46 +28,79 @@ import kotlin.math.*
 fun DrawScope.drawBattleGroundDetailed(battle: BattleState) {
     val brush = when (battle.battleType) {
         BattleType.TOURNAMENT -> Brush.radialGradient(
-            colors = listOf(Color(0xFF7D6A4E), Color(0xFF5A4B37)),
+            colors = listOf(Color(0xFF9E835D), Color(0xFF776143), Color(0xFF4F3E2A)),
             center = Offset(battle.arenaWidth / 2f, battle.arenaHeight / 2f),
-            radius = 950f
+            radius = 1150f
         )
-        BattleType.SIEGE_ASSAULT -> Brush.verticalGradient(
-            colors = listOf(Color(0xFF43463A), Color(0xFF36452E), Color(0xFF2D3924))
+        BattleType.SIEGE_ASSAULT, BattleType.SIEGE_DEFENSE -> Brush.verticalGradient(
+            colors = listOf(Color(0xFF534E44), Color(0xFF435035), Color(0xFF2D3922))
         )
         else -> Brush.verticalGradient(
-            colors = listOf(Color(0xFF394E2E), Color(0xFF304427), Color(0xFF2B3D22))
+            colors = listOf(Color(0xFF465F36), Color(0xFF3A502D), Color(0xFF2B3E21))
         )
     }
     drawRect(brush = brush, topLeft = Offset.Zero, size = Size(battle.arenaWidth, battle.arenaHeight))
 
-    // Textured mud patches, grass tufts & arena sand rings
-    if (battle.battleType == BattleType.TOURNAMENT) {
-        drawOval(
-            color = Color(0xFF8C7758).copy(alpha = 0.45f),
-            topLeft = Offset(180f, 110f),
-            size = Size(battle.arenaWidth - 360f, battle.arenaHeight - 220f),
-            style = Stroke(width = 18f)
+    // Castle courtyard flagstones behind battlements in Siege battles
+    if (battle.battleType == BattleType.SIEGE_ASSAULT || battle.battleType == BattleType.SIEGE_DEFENSE) {
+        drawRect(
+            color = Color(0xFF5C554C).copy(alpha = 0.65f),
+            topLeft = Offset.Zero,
+            size = Size(battle.arenaWidth, 430f)
         )
-        drawCircle(
-            color = CrimsonBanner.copy(alpha = 0.16f),
-            radius = 120f,
-            center = Offset(battle.arenaWidth / 2f, battle.arenaHeight / 2f)
-        )
-    } else {
-        for (i in 0 until 22) {
-            val px = ((i * 239 + 110) % (battle.arenaWidth.toInt() - 160)) + 80f
-            val py = ((i * 173 + 90) % (battle.arenaHeight.toInt() - 140)) + 70f
-            drawOval(
-                color = if (i % 2 == 0) Color(0xFF4E3E29).copy(alpha = 0.24f) else Color(0xFF4B683A).copy(alpha = 0.22f),
-                topLeft = Offset(px - 45f, py - 22f),
-                size = Size(90f, 44f)
-            )
+        for (fx in 40 until battle.arenaWidth.toInt() step 110) {
+            for (fy in 24 until 412 step 76) {
+                val stagger = if ((fy / 76) % 2 == 0) 0f else 48f
+                drawRect(
+                    color = Color(0xFF766F63).copy(alpha = 0.42f),
+                    topLeft = Offset(fx.toFloat() + stagger, fy.toFloat()),
+                    size = Size(96f, 62f)
+                )
+                drawRect(
+                    color = Color(0xFF3E3830).copy(alpha = 0.35f),
+                    topLeft = Offset(fx.toFloat() + stagger, fy.toFloat()),
+                    size = Size(96f, 62f),
+                    style = Stroke(width = 1.5f)
+                )
+            }
         }
     }
 
-    // Subtle tactical grid
-    val gridColor = Color.White.copy(alpha = 0.045f)
+    if (battle.battleType == BattleType.TOURNAMENT) {
+        drawOval(
+            color = Color(0xFFB59A72).copy(alpha = 0.48f),
+            topLeft = Offset(180f, 110f),
+            size = Size(battle.arenaWidth - 360f, battle.arenaHeight - 220f),
+            style = Stroke(width = 24f)
+        )
+        drawCircle(
+            color = CrimsonBanner.copy(alpha = 0.22f),
+            radius = 126f,
+            center = Offset(battle.arenaWidth / 2f, battle.arenaHeight / 2f)
+        )
+    } else {
+        // War-torn earthen road & mud ruts down center
+        drawRect(
+            color = Color(0xFF57442B).copy(alpha = 0.22f),
+            topLeft = Offset(0f, battle.arenaHeight * 0.43f),
+            size = Size(battle.arenaWidth, battle.arenaHeight * 0.14f)
+        )
+        for (i in 0 until 54) {
+            val px = ((i * 239 + 110) % (battle.arenaWidth.toInt() - 160)) + 80f
+            val py = ((i * 173 + 90) % (battle.arenaHeight.toInt() - 140)) + 70f
+            drawOval(
+                color = if (i % 2 == 0) Color(0xFF544129).copy(alpha = 0.28f) else Color(0xFF567940).copy(alpha = 0.28f),
+                topLeft = Offset(px - 62f, py - 26f),
+                size = Size(124f, 52f)
+            )
+            if (i % 3 == 0) {
+                drawLine(Color(0xFF6B9150).copy(alpha = 0.55f), Offset(px, py), Offset(px - 8f, py - 12f), strokeWidth = 2.2f)
+                drawLine(Color(0xFF6B9150).copy(alpha = 0.55f), Offset(px, py), Offset(px + 7f, py - 11f), strokeWidth = 2.2f)
+            }
+        }
+    }
+
+    val gridColor = Color.White.copy(alpha = 0.035f)
     for (x in 0..battle.arenaWidth.toInt() step 200) {
         drawLine(gridColor, Offset(x.toFloat(), 0f), Offset(x.toFloat(), battle.arenaHeight), strokeWidth = 2f)
     }
@@ -71,12 +109,43 @@ fun DrawScope.drawBattleGroundDetailed(battle: BattleState) {
     }
 
     if (battle.isDeploymentPhase) {
+        val deployLineY = if (battle.battleType == BattleType.SIEGE_DEFENSE) 400f else battle.arenaHeight * 0.49f
         drawLine(
-            color = BurnishedGold.copy(alpha = 0.72f),
-            start = Offset(30f, 495f),
-            end = Offset(battle.arenaWidth - 30f, 495f),
+            color = BurnishedGold.copy(alpha = 0.80f),
+            start = Offset(30f, deployLineY),
+            end = Offset(battle.arenaWidth - 30f, deployLineY),
             strokeWidth = 4f,
             pathEffect = PathEffect.dashPathEffect(floatArrayOf(18f, 12f))
+        )
+    }
+
+    if (battle.hasEscapeZones) {
+        val northIsEnemyEscape = battle.battleType != BattleType.SIEGE_DEFENSE
+        val northColor = if (northIsEnemyEscape) CrimsonBanner else ForestEmerald
+        val southColor = if (northIsEnemyEscape) ForestEmerald else CrimsonBanner
+        drawRect(
+            color = northColor.copy(alpha = 0.16f),
+            topLeft = Offset.Zero,
+            size = Size(battle.arenaWidth, 72f)
+        )
+        drawLine(
+            color = northColor.copy(alpha = 0.72f),
+            start = Offset(0f, 72f),
+            end = Offset(battle.arenaWidth, 72f),
+            strokeWidth = 3f,
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(22f, 14f))
+        )
+        drawRect(
+            color = southColor.copy(alpha = 0.16f),
+            topLeft = Offset(0f, battle.arenaHeight - 72f),
+            size = Size(battle.arenaWidth, 72f)
+        )
+        drawLine(
+            color = southColor.copy(alpha = 0.72f),
+            start = Offset(0f, battle.arenaHeight - 72f),
+            end = Offset(battle.arenaWidth, battle.arenaHeight - 72f),
+            strokeWidth = 3f,
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(22f, 14f))
         )
     }
 
@@ -104,20 +173,20 @@ fun DrawScope.drawHoldFlagsDetailed(battle: BattleState) {
         if (battle.isDeploymentPhase || ord == FormationOrder.HOLD_POSITION || ord == FormationOrder.SHIELD_WALL) {
             drawCircle(
                 color = flagColor.copy(alpha = 0.35f),
-                radius = 22f,
+                radius = 24f,
                 center = Offset(pos.first, pos.second),
                 style = Stroke(width = 3f)
             )
             drawLine(
                 color = flagColor,
                 start = Offset(pos.first, pos.second),
-                end = Offset(pos.first, pos.second - 30f),
-                strokeWidth = 3f
+                end = Offset(pos.first, pos.second - 36f),
+                strokeWidth = 3.2f
             )
             val pennant = Path().apply {
-                moveTo(pos.first, pos.second - 30f)
-                lineTo(pos.first + 16f, pos.second - 24f)
-                lineTo(pos.first, pos.second - 18f)
+                moveTo(pos.first, pos.second - 36f)
+                lineTo(pos.first + 20f, pos.second - 28f)
+                lineTo(pos.first, pos.second - 20f)
                 close()
             }
             drawPath(pennant, color = flagColor)
@@ -139,16 +208,26 @@ fun DrawScope.drawHoldFlagsDetailed(battle: BattleState) {
     }
 }
 
-fun DrawScope.drawObstaclesAndSiegeDetailed(battle: BattleState) {
+fun DrawScope.drawObstaclesAndSiegeDetailed(
+    battle: BattleState,
+    atlas: GameSpriteAtlas
+) {
     battle.obstacles.forEach { obs ->
         when (obs.kind) {
             ObstacleKind.TREE -> {
-                // Ground shadow + dark trunk + layered Battle Brothers-style pine/oak canopy
-                drawOval(color = ObsidianNight.copy(alpha = 0.45f), topLeft = Offset(obs.x - obs.radius + 4f, obs.y + 4f), size = Size(obs.radius * 2f, obs.radius * 1.4f))
-                drawCircle(color = Color(0xFF1A3017), radius = obs.radius + 4f, center = Offset(obs.x, obs.y))
-                drawCircle(color = Color(0xFF284B22), radius = obs.radius, center = Offset(obs.x, obs.y))
-                drawCircle(color = Color(0xFF38642E), radius = obs.radius * 0.65f, center = Offset(obs.x - 4f, obs.y - 4f))
-                drawCircle(color = Color(0xFF4D321B), radius = 5f, center = Offset(obs.x, obs.y + 4f))
+                val drawW = (obs.radius * 3.4f).roundToInt()
+                val drawH = (drawW * atlas.forestCluster.height.toFloat() / atlas.forestCluster.width).roundToInt()
+                drawOval(
+                    color = ObsidianNight.copy(alpha = 0.42f),
+                    topLeft = Offset(obs.x - drawW * 0.42f, obs.y + drawH * 0.14f),
+                    size = Size(drawW * 0.84f, drawH * 0.34f)
+                )
+                drawImage(
+                    image = atlas.forestCluster,
+                    dstOffset = IntOffset((obs.x - drawW / 2f).roundToInt(), (obs.y - drawH * 0.65f).roundToInt()),
+                    dstSize = IntSize(drawW, drawH),
+                    filterQuality = FilterQuality.Medium
+                )
             }
             ObstacleKind.ROCK -> {
                 drawOval(color = ObsidianNight.copy(alpha = 0.48f), topLeft = Offset(obs.x - obs.radius + 3f, obs.y + 5f), size = Size(obs.radius * 2f, obs.radius * 1.3f))
@@ -160,12 +239,9 @@ fun DrawScope.drawObstaclesAndSiegeDetailed(battle: BattleState) {
                 val left = obs.x - obs.radius
                 val top = obs.y - 24f
                 val w = obs.radius * 2f
-                // Wall shadow
                 drawRect(color = ObsidianNight.copy(alpha = 0.5f), topLeft = Offset(left + 4f, top + 8f), size = Size(w, 48f))
-                // Stone masonry body
                 drawRect(color = Color(0xFF6F685F), topLeft = Offset(left, top), size = Size(w, 46f))
                 drawRect(color = Color(0xFF8C847A), topLeft = Offset(left, top), size = Size(w, 12f))
-                // Crenellation merlons along wall top
                 for (mx in 0..2) {
                     drawRect(
                         color = Color(0xFFA29A8E),
@@ -183,7 +259,6 @@ fun DrawScope.drawObstaclesAndSiegeDetailed(battle: BattleState) {
         val left = gate.x - gate.width / 2f
         if (!gate.isBreached) {
             drawRect(color = Color(0xFF4E2F1A), topLeft = Offset(left, gate.y - 16f), size = Size(gate.width, 32f))
-            // Iron reinforcement bands on oak double gate
             drawLine(color = Color(0xFF8A8E94), start = Offset(left + 8f, gate.y - 6f), end = Offset(left + gate.width - 8f, gate.y - 6f), strokeWidth = 4f)
             drawLine(color = Color(0xFF8A8E94), start = Offset(left + 8f, gate.y + 6f), end = Offset(left + gate.width - 8f, gate.y + 6f), strokeWidth = 4f)
             drawLine(color = ObsidianNight, start = Offset(gate.x, gate.y - 16f), end = Offset(gate.x, gate.y + 16f), strokeWidth = 3f)
@@ -198,204 +273,182 @@ fun DrawScope.drawObstaclesAndSiegeDetailed(battle: BattleState) {
     }
 }
 
-fun DrawScope.drawBattleUnitsDetailed(battle: BattleState) {
+private fun spriteForUnit(u: BattleUnit, atlas: GameSpriteAtlas): Pair<ImageBitmap, Float> {
+    return when {
+        u.isHero && u.isMounted -> atlas.heroWarlord to 86f
+        u.isHero -> atlas.greatswordChamp to 72f
+        u.formation == TroopFormation.HORSE_ARCHERS -> atlas.horseArcher to 76f
+        u.formation == TroopFormation.CAVALRY || u.isMounted -> atlas.cavalryKnight to 80f
+        !u.isPlayerTeam && (u.troopId.contains("bandit") || u.troopId.contains("looter") || u.troopId.contains("raider")) ->
+            atlas.banditRaider to 60f
+        u.isRanged -> atlas.archerBow to 58f
+        u.weaponKind == WeaponKind.TWO_HANDED || u.tier >= 5 -> atlas.greatswordChamp to 64f
+        else -> atlas.infantrySpear to 60f
+    }
+}
+
+fun DrawScope.drawBattleUnitsDetailed(
+    battle: BattleState,
+    atlas: GameSpriteAtlas
+) {
     val sorted = battle.units.filter { it.alive }.sortedBy { it.y }
-    val wavePhase = battle.elapsedSeconds * 7f
+    val wavePhase = battle.elapsedSeconds * 7.5f
+    val hitFlashFilter = ColorFilter.tint(Color.White.copy(alpha = 0.72f), BlendMode.SrcAtop)
 
-    sorted.forEach { u ->
-        val surcoat = if (u.hitFlashTimer > 0f) Color.White else Color(u.colorHex)
-        val radius = when {
-            u.isHero -> 18f
-            u.isCompanion -> 15.5f
-            u.isMounted -> 14.5f
-            else -> 12f
+    for (u in sorted) {
+        val (sprite, targetHeight) = spriteForUnit(u, atlas)
+        val aspect = sprite.width.toFloat() / sprite.height.coerceAtLeast(1)
+        val drawH = targetHeight
+        val drawW = targetHeight * aspect
+
+        val speedMag = hypot(u.vx, u.vy)
+        val isMoving = speedMag > 8f
+        val gallopStride = if (u.isMounted && isMoving) sin(battle.elapsedSeconds * 13f + u.volleyPhaseOffset * 2f) else 0f
+        val bobY = if (u.isMounted) abs(gallopStride) * -4.2f else if (isMoving) abs(sin(battle.elapsedSeconds * 11f + u.volleyPhaseOffset)) * -2.8f else 0f
+
+        val swingLunge = if (u.swingAnimTimer > 0f) 7f * sin(u.swingAnimTimer * 18f) else 0f
+        val lungeX = cos(u.facingAngle) * swingLunge
+        val lungeY = sin(u.facingAngle) * swingLunge
+
+        val teamRingColor = when {
+            u.isRouting -> AmberTorch
+            battle.battleType == BattleType.TOURNAMENT -> when (u.teamId) {
+                0 -> ForestEmerald
+                1 -> CrimsonBanner
+                2 -> RoyalBlue
+                3 -> Color(0xFF9C6ADE)
+                else -> BurnishedGold
+            }
+            u.isPlayerTeam -> ForestEmerald
+            else -> CrimsonBanner
         }
+        val bannerColor = Color(u.colorHex)
 
-        // 1. Ground Shadow Base (Battle Brothers tabletop stand feel)
+        // 1. Soft Oval Ground Shadow
+        val shadowW = drawW * 0.78f
+        val shadowH = drawH * 0.24f
         drawOval(
-            color = ObsidianNight.copy(alpha = 0.52f),
-            topLeft = Offset(u.x - radius * 1.15f, u.y + radius * 0.35f),
-            size = Size(radius * 2.3f, radius * 0.9f)
+            color = ObsidianNight.copy(alpha = 0.48f),
+            topLeft = Offset(u.x - shadowW / 2f, u.y - shadowH * 0.35f),
+            size = Size(shadowW, shadowH)
         )
 
-        if (u.isHero) {
-            drawCircle(color = PaleGold.copy(alpha = 0.28f), radius = radius + 11f, center = Offset(u.x, u.y))
-        } else if (u.isCompanion) {
-            drawCircle(color = BurnishedGold.copy(alpha = 0.24f), radius = radius + 8f, center = Offset(u.x, u.y))
-        }
-
-        // 2. Armored Warhorse with caparison cloth if mounted
-        if (u.isMounted) {
-            withTransform({
-                rotate(degrees = Math.toDegrees(u.facingAngle.toDouble()).toFloat(), pivot = Offset(u.x, u.y))
-            }) {
-                // Horse flank + saddlecloth
-                drawOval(
-                    color = if (u.hitFlashTimer > 0f) Color.White else Color(0xFF4A2E1A),
-                    topLeft = Offset(u.x - 21f, u.y - 10f),
-                    size = Size(42f, 20f)
-                )
-                drawOval(
-                    color = surcoat.copy(alpha = 0.85f),
-                    topLeft = Offset(u.x - 13f, u.y - 8.5f),
-                    size = Size(24f, 17f)
-                )
-                // Horse head/champron steel plate
-                drawOval(
-                    color = if (u.tier >= 4) Color(0xFFB0B7BD) else Color(0xFF3E2615),
-                    topLeft = Offset(u.x + 14f, u.y - 5.5f),
-                    size = Size(11f, 11f)
-                )
-            }
-        }
-
-        // 3. Battle Brothers Bust: Armored Shoulders + Surcoat
-        val shoulderW = radius * 1.95f
-        val shoulderH = radius * 1.35f
-        drawRoundRect(
-            color = ObsidianNight,
-            topLeft = Offset(u.x - shoulderW / 2f - 2f, u.y - shoulderH / 2f - 2f),
-            size = Size(shoulderW + 4f, shoulderH + 4f),
-            cornerRadius = CornerRadius(8f, 8f)
-        )
-        // Chainmail / Plate Pauldrons
-        val armorTone = when {
-            u.hitFlashTimer > 0f -> Color.White
-            u.tier >= 4 -> Color(0xFFA9B0B8)
-            u.tier >= 2 -> Color(0xFF7B8086)
-            else -> Color(0xFF5D4B38)
-        }
-        drawRoundRect(
-            color = armorTone,
-            topLeft = Offset(u.x - shoulderW / 2f, u.y - shoulderH / 2f),
-            size = Size(shoulderW, shoulderH),
-            cornerRadius = CornerRadius(7f, 7f)
-        )
-        // Tabard / Surcoat center tunic
-        drawRoundRect(
-            color = surcoat,
-            topLeft = Offset(u.x - radius * 0.65f, u.y - shoulderH * 0.46f),
-            size = Size(radius * 1.3f, shoulderH * 0.92f),
-            cornerRadius = CornerRadius(4f, 4f)
-        )
-
-        // 4. Culture-Distinct Helmet
-        val headY = u.y - radius * 0.55f
-        val helmRadius = radius * 0.54f
-        drawCircle(color = ObsidianNight, radius = helmRadius + 1.8f, center = Offset(u.x, headY))
-        when (u.culture) {
-            CultureId.EMPIRE -> {
-                drawCircle(color = Color(0xFFB8BFC4), radius = helmRadius, center = Offset(u.x, headY))
-                // Crimson/Gold centurion crest
-                drawRect(color = if (u.isHero) PaleGold else CrimsonBanner, topLeft = Offset(u.x - 2f, headY - helmRadius - 4f), size = Size(4f, helmRadius + 2f))
-            }
-            CultureId.VLANDIR -> {
-                // Knightly flat-top Greathelm / Kettle
-                drawRoundRect(
-                    color = Color(0xFFC4CBD1),
-                    topLeft = Offset(u.x - helmRadius, headY - helmRadius),
-                    size = Size(helmRadius * 2f, helmRadius * 2f),
-                    cornerRadius = CornerRadius(3f, 3f)
-                )
-                drawLine(color = ObsidianNight, start = Offset(u.x - helmRadius + 2f, headY), end = Offset(u.x + helmRadius - 2f, headY), strokeWidth = 2f)
-            }
-            CultureId.KHUZAAR, CultureId.ASARAI -> {
-                // Spiked conical lamellar helm / turban trim
-                drawCircle(color = if (u.culture == CultureId.ASARAI) WarmParchment else Color(0xFFA08D5E), radius = helmRadius, center = Offset(u.x, headY))
-                drawLine(color = PaleGold, start = Offset(u.x, headY - helmRadius), end = Offset(u.x, headY - helmRadius - 5f), strokeWidth = 2f)
-            }
-            CultureId.STYRGJA -> {
-                // Norse spectacle nasal helm
-                drawCircle(color = Color(0xFF9EA6AD), radius = helmRadius, center = Offset(u.x, headY))
-                drawLine(color = ObsidianNight, start = Offset(u.x, headY - 2f), end = Offset(u.x, headY + helmRadius), strokeWidth = 2.2f)
-            }
-            CultureId.BATTANIA -> {
-                // Highland hooded cloak / bronze torc
-                drawCircle(color = Color(0xFF3E5E3A), radius = helmRadius, center = Offset(u.x, headY))
-                drawCircle(color = Color(0xFFAD9B7C), radius = helmRadius * 0.55f, center = Offset(u.x, headY + 1f))
-            }
-            null -> {
-                drawCircle(color = if (u.tier >= 3) Color(0xFF9EA5AC) else Color(0xFF7D6249), radius = helmRadius, center = Offset(u.x, headY))
-            }
-        }
-        if (u.isHero) {
-            drawCircle(color = PaleGold, radius = helmRadius + 2f, center = Offset(u.x, headY), style = Stroke(width = 2.2f))
-        }
-
-        // 5. Heraldic Shield in facing/offhand arc
-        if (u.hasShield || u.isBlocking) {
-            val shieldAng = u.facingAngle + if (u.isBlocking) 0.05f else -0.45f
-            val sx = u.x + cos(shieldAng) * (radius + 4f)
-            val sy = u.y + sin(shieldAng) * (radius + 4f)
-            val shieldR = if (u.isBlocking) 8.5f else 6.2f
-            drawCircle(color = ObsidianNight, radius = shieldR + 1.5f, center = Offset(sx, sy))
-            drawCircle(color = surcoat, radius = shieldR, center = Offset(sx, sy))
-            drawCircle(color = PaleGold, radius = shieldR, center = Offset(sx, sy), style = Stroke(width = if (u.isBlocking) 2.5f else 1.5f))
-            drawCircle(color = Color(0xFFD5DADF), radius = 2.2f, center = Offset(sx, sy))
-        }
-
-        // 6. Weapon (Bow / Sword / Lance / Swing Arc)
-        val weapBaseX = u.x + cos(u.facingAngle + 0.4f) * (radius * 0.7f)
-        val weapBaseY = u.y + sin(u.facingAngle + 0.4f) * (radius * 0.7f)
-        if (u.isRanged) {
-            val bowX = u.x + cos(u.facingAngle) * (radius + 3f)
-            val bowY = u.y + sin(u.facingAngle) * (radius + 3f)
-            val perp = u.facingAngle + PI.toFloat() / 2f
-            drawLine(
-                color = Color(0xFF9C6D3B),
-                start = Offset(bowX + cos(perp) * 10f, bowY + sin(perp) * 10f),
-                end = Offset(bowX - cos(perp) * 10f, bowY - sin(perp) * 10f),
-                strokeWidth = 3f,
-                cap = StrokeCap.Round
+        // 2. Crisp Team / Hero / Commander Selection Ring beneath feet/hooves
+        val ringRx = if (u.isMounted) 28f else 19f
+        val ringRy = if (u.isMounted) 12f else 8.5f
+        if (u.isHero || u.isCompanion || u.isCommanderLord) {
+            val haloColor = if (u.isCommanderLord) CrimsonBanner else BurnishedGold
+            val strokeColor = if (u.isCommanderLord) AmberTorch else PaleGold
+            drawOval(
+                color = haloColor.copy(alpha = 0.35f),
+                topLeft = Offset(u.x - ringRx - 4f, u.y - ringRy - 2f),
+                size = Size((ringRx + 4f) * 2f, (ringRy + 2f) * 2f)
+            )
+            drawOval(
+                color = strokeColor,
+                topLeft = Offset(u.x - ringRx - 4f, u.y - ringRy - 2f),
+                size = Size((ringRx + 4f) * 2f, (ringRy + 2f) * 2f),
+                style = Stroke(width = 2.6f)
             )
         } else {
-            val swingOffset = if (u.swingAnimTimer > 0f) -0.9f else 0f
-            val bladeAng = u.facingAngle + swingOffset
-            val bladeLen = if (u.isMounted) 28f else 20f
-            drawLine(
-                color = Color(0xFFD8DEE3),
-                start = Offset(weapBaseX, weapBaseY),
-                end = Offset(weapBaseX + cos(bladeAng) * bladeLen, weapBaseY + sin(bladeAng) * bladeLen),
-                strokeWidth = if (u.isHero) 3.8f else 2.8f,
-                cap = StrokeCap.Round
+            drawOval(
+                color = teamRingColor.copy(alpha = 0.22f),
+                topLeft = Offset(u.x - ringRx, u.y - ringRy),
+                size = Size(ringRx * 2f, ringRy * 2f)
+            )
+            drawOval(
+                color = teamRingColor.copy(alpha = 0.88f),
+                topLeft = Offset(u.x - ringRx, u.y - ringRy),
+                size = Size(ringRx * 2f, ringRy * 2f),
+                style = Stroke(width = 2.0f)
             )
         }
 
-        if (u.swingAnimTimer > 0f && !u.isRanged) {
+        // Galloping hoof dust puffs
+        if (u.isMounted && speedMag > 55f) {
+            val dustX = u.x - cos(u.facingAngle) * 22f
+            val dustY = u.y + 3f
+            drawCircle(Color(0xFFA8987A).copy(alpha = 0.25f), radius = 7f, center = Offset(dustX, dustY))
+            drawCircle(Color(0xFFA8987A).copy(alpha = 0.16f), radius = 10f, center = Offset(dustX - cos(u.facingAngle) * 10f, dustY - 2f))
+        }
+
+        // 3. HD 2D Painted Sprite (flipped left/right based on facingAngle so 2.5D horses/soldiers stay upright!)
+        val faceRight = cos(u.facingAngle) >= 0f
+        val tiltDeg = if (u.isMounted && isMoving) gallopStride * 2.8f else if (u.swingAnimTimer > 0f) (if (faceRight) 6f else -6f) else 0f
+        val anchorX = u.x + lungeX
+        val anchorY = u.y + bobY + lungeY
+
+        withTransform({
+            translate(left = anchorX, top = anchorY - drawH * 0.44f)
+            if (tiltDeg != 0f) rotate(degrees = tiltDeg, pivot = Offset.Zero)
+            if (!faceRight) scale(scaleX = -1f, scaleY = 1f, pivot = Offset.Zero)
+        }) {
+            drawImage(
+                image = sprite,
+                dstOffset = IntOffset((-drawW / 2f).roundToInt(), (-drawH / 2f).roundToInt()),
+                dstSize = IntSize(drawW.roundToInt(), drawH.roundToInt()),
+                filterQuality = FilterQuality.Medium,
+                colorFilter = if (u.hitFlashTimer > 0f) hitFlashFilter else null
+            )
+        }
+
+        // 4. Blocking Shield Aura
+        if (u.isBlocking) {
+            drawCircle(
+                color = FrostCyan.copy(alpha = 0.36f),
+                radius = if (u.isMounted) 32f else 24f,
+                center = Offset(anchorX, anchorY - drawH * 0.40f),
+                style = Stroke(width = 3.2f)
+            )
+        }
+
+        // 5. Melee Slash Arc Effect
+        val usingBow = u.isRanged && (u.maxAmmo <= 0 || u.ammo > 0)
+        if (u.swingAnimTimer > 0f && !usingBow) {
+            val cy = anchorY - drawH * 0.42f
+            val reach = if (u.weaponKind == WeaponKind.POLEARM) 48f else 36f
+            val a1 = u.facingAngle - if (u.weaponKind == WeaponKind.POLEARM) 0.30f else 0.80f
+            val a2 = u.facingAngle + if (u.weaponKind == WeaponKind.POLEARM) 0.30f else 0.80f
             val slashPath = Path().apply {
-                val a1 = u.facingAngle - 0.85f
-                val a2 = u.facingAngle + 0.85f
-                moveTo(u.x + cos(a1) * (radius + 14f), u.y + sin(a1) * (radius + 14f))
-                lineTo(u.x + cos(u.facingAngle) * (radius + 29f), u.y + sin(u.facingAngle) * (radius + 29f))
-                lineTo(u.x + cos(a2) * (radius + 14f), u.y + sin(a2) * (radius + 14f))
+                moveTo(anchorX + cos(a1) * 20f, cy + sin(a1) * 20f)
+                lineTo(anchorX + cos(u.facingAngle) * reach, cy + sin(u.facingAngle) * reach)
+                lineTo(anchorX + cos(a2) * 20f, cy + sin(a2) * 20f)
             }
             drawPath(slashPath, color = PaleGold.copy(alpha = 0.88f), style = Stroke(width = 4.2f))
         }
 
-        // 7. Waving Captain / Hero Banner Standard
-        if (u.isHero || u.isCompanion) {
-            val poleX = u.x - radius * 0.7f
-            val poleY = u.y
+        // 6. Fluttering Clan / Warchief Heraldic Banner
+        if (u.isHero || u.isCompanion || u.isCommanderLord) {
+            val poleX = anchorX - 10f
+            val poleTop = anchorY - drawH * 0.98f
             val flutter = sin(wavePhase + u.x * 0.05f) * 3f
-            drawLine(color = BurnishedGold, start = Offset(poleX, poleY), end = Offset(poleX, poleY - 34f), strokeWidth = 2.4f)
+            drawLine(color = BurnishedGold, start = Offset(poleX, anchorY - drawH * 0.42f), end = Offset(poleX, poleTop), strokeWidth = 2.2f)
             val bannerPath = Path().apply {
-                moveTo(poleX, poleY - 34f)
-                lineTo(poleX + 18f, poleY - 29f + flutter)
-                lineTo(poleX, poleY - 22f)
+                moveTo(poleX, poleTop)
+                lineTo(poleX + 18f, poleTop + 5f + flutter)
+                lineTo(poleX, poleTop + 12f)
                 close()
             }
-            drawPath(bannerPath, color = Color(u.colorHex))
-            drawPath(bannerPath, color = PaleGold, style = Stroke(width = 1.3f))
+            val secPath = Path().apply {
+                moveTo(poleX, poleTop + 6f)
+                lineTo(poleX + 18f, poleTop + 5f + flutter)
+                lineTo(poleX, poleTop + 12f)
+                close()
+            }
+            drawPath(bannerPath, color = bannerColor)
+            drawPath(secPath, color = Color(u.secondaryColorHex))
+            drawPath(bannerPath, color = PaleGold, style = Stroke(width = 1.2f))
         }
 
-        // 8. HP Bar if injured
+        // 7. Clean HP Bar above injured units
         if (u.hp < u.maxHp) {
-            val bw = radius * 2.3f
+            val bw = if (u.isMounted) 38f else 28f
             val pct = (u.hp / u.maxHp).coerceIn(0f, 1f)
-            drawRect(color = ObsidianNight, topLeft = Offset(u.x - bw / 2f, u.y - radius - 12f), size = Size(bw, 4.5f))
+            val barY = anchorY - drawH * 0.94f - 6f
+            drawRect(color = ObsidianNight, topLeft = Offset(anchorX - bw / 2f, barY), size = Size(bw, 4.5f))
             drawRect(
                 color = if (u.isPlayerTeam) ForestEmerald else CrimsonBanner,
-                topLeft = Offset(u.x - bw / 2f, u.y - radius - 12f),
+                topLeft = Offset(anchorX - bw / 2f, barY),
                 size = Size(bw * pct, 4.5f)
             )
         }
@@ -404,17 +457,27 @@ fun DrawScope.drawBattleUnitsDetailed(battle: BattleState) {
 
 fun DrawScope.drawBattleProjectilesDetailed(projectiles: List<BattleProjectile>) {
     projectiles.forEach { p ->
-        val ang = atan2(p.vy, p.vx)
+        val groundAlpha = (0.38f - p.zHeight * 0.004f).coerceIn(0.12f, 0.38f)
+        drawOval(
+            color = ObsidianNight.copy(alpha = groundAlpha),
+            topLeft = Offset(p.x - 6f, p.y - 2f),
+            size = Size(12f, 4.5f)
+        )
+
+        val ay = p.y - p.zHeight
+        val ang = atan2(p.vy - p.vz * 0.55f, p.vx)
         val tailX = p.x - cos(ang) * 18f
-        val tailY = p.y - sin(ang) * 18f
+        val tailY = ay - sin(ang) * 18f
+
         drawLine(
-            color = if (p.isPlayerTeam) PaleGold else Color(0xFFFF8A75),
+            color = if (p.isPlayerTeam) PaleGold else Color(0xFFFF8E78),
             start = Offset(tailX, tailY),
-            end = Offset(p.x, p.y),
-            strokeWidth = 3.2f,
+            end = Offset(p.x, ay),
+            strokeWidth = 2.8f,
             cap = StrokeCap.Round
         )
-        drawCircle(color = Color.White, radius = 2.2f, center = Offset(p.x, p.y))
+        drawCircle(color = WarmParchment.copy(alpha = 0.9f), radius = 2.2f, center = Offset(tailX, tailY))
+        drawCircle(color = Color.White, radius = 2.2f, center = Offset(p.x, ay))
     }
 }
 

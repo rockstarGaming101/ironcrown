@@ -5,10 +5,12 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -28,6 +30,7 @@ import com.example.audio.SoundManager
 import com.example.data.WorldCatalog
 import com.example.engine.CampaignEngine
 import com.example.engine.EconomyEngine
+import com.example.engine.QuestAndStoryEngine
 import com.example.model.*
 import com.example.ui.components.ResourcePill
 import com.example.ui.components.WarPanelCard
@@ -48,13 +51,29 @@ fun SettlementScreen(
     onHireCompanion: (String, String) -> Unit,
     onRansomPrisoners: () -> Unit,
     onBuyWorkshop: (String, WorkshopType) -> Unit,
+    onOpenSmithy: (String) -> Unit,
+    onBuyWorkshopPlot: (String, String) -> Unit,
+    onConvertWorkshopType: (String, String, WorkshopType) -> Unit,
+    onToggleWorkshopWarehouse: (String, String) -> Unit,
+    onDepositWorkshopInput: (String, String) -> Unit,
+    onCollectWorkshopOutput: (String, String) -> Unit,
+    onSellWorkshopPlot: (String, String) -> Unit,
+    onFormCaravan: (String, String, Boolean) -> Unit,
     onAcceptQuest: (String) -> Unit,
+    onAcceptTypedQuest: (String, QuestType) -> Unit,
+    onGatherStoryClue: (String) -> Unit,
+    onOpenProfession: (ProfessionKind) -> Unit,
     onClaimQuest: (String) -> Unit,
     onStartTournament: (String) -> Unit,
     onJoinMercenary: (String) -> Unit,
-    onSwearVassal: (String) -> Unit
+    onSwearVassal: (String) -> Unit,
+    onTalkToNoble: (String) -> Unit = {},
+    onAcceptNotableQuest: (String, SettlementNotable, QuestType) -> Unit = { _, _, _ -> }
 ) {
-    BackHandler(onBack = onBackToMap)
+    BackHandler {
+        SoundManager.playUiClick()
+        onBackToMap()
+    }
 
     val settlement = campaign.settlements.firstOrNull { it.id == settlementId }
     if (settlement == null) {
@@ -67,7 +86,16 @@ fun SettlementScreen(
     val isHostile = CampaignEngine.isHostileToFaction(campaign, settlement.factionId)
 
     var selectedTab by remember { mutableIntStateOf(0) }
+    var showMerchantHall by remember(settlement.id) { mutableStateOf(false) }
     val tabs = listOf("Market", "Recruit", "Tavern", "Keep & Arena")
+
+    if (showMerchantHall) {
+        MerchantHallDialog(
+            campaign = campaign,
+            settlement = settlement,
+            onDismiss = { showMerchantHall = false }
+        )
+    }
 
     Scaffold(
         containerColor = ObsidianNight,
@@ -84,13 +112,19 @@ fun SettlementScreen(
                         .padding(horizontal = 8.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(onClick = onBackToMap, modifier = Modifier.minimumInteractiveComponentSize()) {
+                    IconButton(
+                        onClick = {
+                            SoundManager.playUiClick()
+                            onBackToMap()
+                        },
+                        modifier = Modifier.minimumInteractiveComponentSize()
+                    ) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Leave Settlement", tint = WarmParchment)
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(settlement.name, style = MaterialTheme.typography.headlineMedium, color = PaleGold)
                         Text(
-                            "${settlement.type.label} • ${faction?.name ?: "Independent"} • Lord: ${settlement.ownerName}",
+                            "${settlement.type.label} • ${faction?.name ?: "Independent"} • Warchief: ${settlement.ownerName}",
                             style = MaterialTheme.typography.bodyMedium,
                             color = AgedScroll
                         )
@@ -103,29 +137,47 @@ fun SettlementScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    ResourcePill(icon = Icons.Default.TrendingUp, value = "Prosp ${settlement.prosperity}", tint = ForestEmerald)
+                    ResourcePill(icon = Icons.AutoMirrored.Filled.TrendingUp, value = "Prosp ${settlement.prosperity}", tint = ForestEmerald)
                     val garrisonCount = settlement.garrison.sumOf { it.healthyCount } + settlement.militia
                     ResourcePill(icon = Icons.Default.Security, value = "Garr $garrisonCount", tint = FrostCyan)
                     Spacer(Modifier.weight(1f))
                     OutlinedButton(
-                        onClick = { onWaitInSettlement(settlement.id) },
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                        onClick = {
+                            SoundManager.playUiClick()
+                            showMerchantHall = true
+                        },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        modifier = Modifier.testTag("merchant_hall_button")
                     ) {
-                        Text("Rest", color = PaleGold)
+                        Icon(Icons.Default.Storefront, contentDescription = "Merchant Hall", tint = BurnishedGold, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Merchant Hall", color = BurnishedGold, style = MaterialTheme.typography.labelSmall)
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            SoundManager.playUiClick()
+                            onWaitInSettlement(settlement.id)
+                        },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        Text("Rest", color = PaleGold, style = MaterialTheme.typography.labelSmall)
                     }
                     if (!settlement.ownedByPlayer && settlement.type != SettlementType.VILLAGE) {
                         Button(
-                            onClick = { onBesiegeSettlement(settlement.id) },
+                            onClick = {
+                                SoundManager.playWarHorn()
+                                onBesiegeSettlement(settlement.id)
+                            },
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = if (isHostile) CrimsonBanner else AmberTorch
                             ),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                             modifier = Modifier.testTag("besiege_button")
                         ) {
-                            Text(if (isHostile) "Assault" else "Siege")
+                            Text(if (isHostile) "Assault" else "Siege", style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }
@@ -161,8 +213,15 @@ fun SettlementScreen(
                 2 -> TavernTab(campaign, settlement, onHireCompanion, onRansomPrisoners)
                 3 -> KeepAndArenaTab(
                     campaign, settlement, faction,
-                    onBuyWorkshop, onAcceptQuest, onClaimQuest,
-                    onStartTournament, onJoinMercenary, onSwearVassal
+                    onOpenSmithy,
+                    onBuyWorkshopPlot, onConvertWorkshopType,
+                    onToggleWorkshopWarehouse, onDepositWorkshopInput,
+                    onCollectWorkshopOutput, onSellWorkshopPlot,
+                    onFormCaravan,
+                    onAcceptQuest, onAcceptTypedQuest,
+                    onGatherStoryClue, onOpenProfession, onClaimQuest,
+                    onStartTournament, onJoinMercenary, onSwearVassal,
+                    onTalkToNoble, onAcceptNotableQuest
                 )
             }
         }
@@ -209,6 +268,29 @@ private fun MarketTab(
         }
 
         if (!showGear) {
+            item {
+                val tradeTip = remember(settlement.id, campaign.day) {
+                    EconomyEngine.tradeHintForSettlement(campaign, settlement)
+                }
+                if (settlement.lastSupplyNote.isNotBlank() || tradeTip.isNotBlank()) {
+                    WarPanelCard(modifier = Modifier.fillMaxWidth(), borderColor = FrostCyan.copy(alpha = 0.65f)) {
+                        if (settlement.lastSupplyNote.isNotBlank()) {
+                            Text(
+                                "Market Supply Chain: ${settlement.lastSupplyNote}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = FrostCyan
+                            )
+                        }
+                        if (tradeTip.isNotBlank()) {
+                            Text(
+                                tradeTip,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = ForestEmerald
+                            )
+                        }
+                    }
+                }
+            }
             items(TradeGoodId.entries) { good ->
                 val entry = settlement.market[good.name] ?: return@items
                 val buyPrice = EconomyEngine.calculateBuyPrice(entry, campaign.hero.trade, campaign.hero.culture, relation)
@@ -234,12 +316,12 @@ private fun MarketTab(
                                 }
                             }
                             Text(
-                                "Stock: ${entry.stock}  •  You carry: $owned",
-                                style = MaterialTheme.typography.bodyMedium,
+                                "Stock: ${entry.stock} • Supply ${entry.dailySupply}/d • Demand ${entry.dailyDemand}/d • Carry: $owned",
+                                style = MaterialTheme.typography.bodySmall,
                                 color = AgedScroll
                             )
                             Text(
-                                "Buy: ${buyPrice}g  |  Sell: ${sellPrice}g",
+                                "Buy: ${buyPrice}g  |  Sell: ${sellPrice}g  (${tag.name})",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = tagColor
                             )
@@ -416,10 +498,15 @@ private fun TavernTab(
         WorldCatalog.findCommander(campaign, id)
     }.filter { it.id !in campaign.clan.companionIds }
     val remoteAvailable = if (settlement.type == SettlementType.TOWN) {
-        WorldCatalog.companions
-            .filter { it.id !in localIds && it.id !in campaign.clan.companionIds }
+        WorldCatalog.allCommanders(campaign)
+            .filter {
+                !it.isFormerLord &&
+                    it.id != campaign.story.brotherCompanionId &&
+                    it.id !in localIds &&
+                    it.id !in campaign.clan.companionIds
+            }
             .sortedByDescending { it.culture == settlement.culture }
-            .take(4)
+            .take(5)
     } else emptyList()
     val prisonerCount = CampaignEngine.totalPrisonerSize(campaign.playerPrisoners)
 
@@ -488,7 +575,7 @@ private fun TavernTab(
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Image(
-                                painter = painterResource(id = R.drawable.img_warlord_portrait_1796799554652),
+                                painter = painterResource(id = cultureNpcPortraitRes(comp.culture)),
                                 contentDescription = comp.name,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
@@ -531,20 +618,102 @@ private fun KeepAndArenaTab(
     campaign: CampaignState,
     settlement: Settlement,
     faction: Faction?,
-    onBuyWorkshop: (String, WorkshopType) -> Unit,
+    onOpenSmithy: (String) -> Unit,
+    onBuyWorkshopPlot: (String, String) -> Unit,
+    onConvertWorkshopType: (String, String, WorkshopType) -> Unit,
+    onToggleWorkshopWarehouse: (String, String) -> Unit,
+    onDepositWorkshopInput: (String, String) -> Unit,
+    onCollectWorkshopOutput: (String, String) -> Unit,
+    onSellWorkshopPlot: (String, String) -> Unit,
+    onFormCaravan: (String, String, Boolean) -> Unit,
     onAcceptQuest: (String) -> Unit,
+    onAcceptTypedQuest: (String, QuestType) -> Unit,
+    onGatherStoryClue: (String) -> Unit,
+    onOpenProfession: (ProfessionKind) -> Unit,
     onClaimQuest: (String) -> Unit,
     onStartTournament: (String) -> Unit,
     onJoinMercenary: (String) -> Unit,
-    onSwearVassal: (String) -> Unit
+    onSwearVassal: (String) -> Unit,
+    onTalkToNoble: (String) -> Unit,
+    onAcceptNotableQuest: (String, SettlementNotable, QuestType) -> Unit
 ) {
     val activeHere = campaign.activeQuests.firstOrNull { it.giverSettlementId == settlement.id }
+    var showCaravanDialog by remember { mutableStateOf(false) }
+    var activeNotable by remember(settlement.id) { mutableStateOf<SettlementNotable?>(null) }
+    val settlementNotables = remember(settlement.id, settlement.prosperity, settlement.raidedUntilDay, settlement.isUnderSiege) {
+        QuestAndStoryEngine.notablesForSettlement(settlement)
+    }
+    val warchiefsInCourt = remember(campaign.nobles, settlement.id) {
+        campaign.nobles.filter { n ->
+            n.alive && (n.currentLocationId == settlement.id || n.homeSettlementId == settlement.id)
+        }
+    }
+
+    activeNotable?.let { notable ->
+        SettlementNotableDialog(
+            campaign = campaign,
+            settlement = settlement,
+            notable = notable,
+            onDismiss = { activeNotable = null },
+            onAcceptNotableQuest = { qType -> onAcceptNotableQuest(settlement.id, notable, qType) },
+            onClaimQuest = onClaimQuest,
+            onGatherStoryClue = { onGatherStoryClue(settlement.id) }
+        )
+    }
+
+    if (showCaravanDialog) {
+        FormCaravanDialog(
+            campaign = campaign,
+            settlementName = settlement.name,
+            settlementId = settlement.id,
+            onDismiss = { showCaravanDialog = false },
+            onFormCaravan = onFormCaravan
+        )
+    }
+
+    val availableProfessions = remember(settlement.type) {
+        buildList {
+            if (settlement.type == SettlementType.TOWN) add(ProfessionKind.BARTENDER)
+            if (settlement.type == SettlementType.VILLAGE) add(ProfessionKind.VILLAGE_FARMER)
+            if (settlement.type != SettlementType.VILLAGE) add(ProfessionKind.BLACKSMITH)
+            add(ProfessionKind.CARGO_HAULER)
+        }
+    }
 
     LazyColumn(
         contentPadding = PaddingValues(14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier.fillMaxSize()
     ) {
+        if (settlement.type != SettlementType.VILLAGE) {
+            item {
+                val heroStam = campaign.smithing.staminaByChar["HERO"] ?: 100
+                WarPanelCard(modifier = Modifier.fillMaxWidth(), borderColor = AmberTorch) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Calradian Smithy & Forge", style = MaterialTheme.typography.titleLarge, color = PaleGold)
+                            Text(
+                                "Smelt loot, refine ingots, forge custom RNG weapons (Cracked -> Legendary) & take Town Orders. Stamina: $heroStam/100",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = AgedScroll
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Button(
+                            onClick = {
+                                SoundManager.playUiClick()
+                                onOpenSmithy(settlement.id)
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = AmberTorch, contentColor = ObsidianNight),
+                            modifier = Modifier.testTag("open_smithy_button")
+                        ) {
+                            Text("Open Smithy", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+
         if (settlement.type == SettlementType.TOWN) {
             item {
                 WarPanelCard(modifier = Modifier.fillMaxWidth(), borderColor = BurnishedGold) {
@@ -552,7 +721,7 @@ private fun KeepAndArenaTab(
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Grand Arena Tournament", style = MaterialTheme.typography.titleLarge, color = PaleGold)
                             Text(
-                                "3-round Bannerlord bracket with wagering! Win rare gear, Denars & Fame.",
+                                "3-round Game bracket with wagering! Win rare gear, Denars & Fame.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = AgedScroll
                             )
@@ -572,10 +741,66 @@ private fun KeepAndArenaTab(
             }
         }
 
+        // Main Story: Neretzes' Dragon Banner Investigation
+        if (!campaign.story.dragonBannerAssembled && settlement.type != SettlementType.VILLAGE) {
+            val alreadyAskedCulture = settlement.culture.name in campaign.story.spokeWithCultureIds
+            item {
+                WarPanelCard(modifier = Modifier.fillMaxWidth(), borderColor = RoyalBlue) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Main Story: Dragon Banner (${campaign.story.cluesGathered}/3)", style = MaterialTheme.typography.titleMedium, color = PaleGold)
+                            Text(
+                                if (alreadyAskedCulture) "Already questioned ${settlement.culture.displayName} elders."
+                                else "Question ${settlement.name} veterans about Emperor Neretzes' Battle of Pendraic.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = AgedScroll
+                            )
+                        }
+                        Button(
+                            onClick = {
+                                SoundManager.playUiClick()
+                                onGatherStoryClue(settlement.id)
+                            },
+                            enabled = !alreadyAskedCulture,
+                            colors = ButtonDefaults.buttonColors(containerColor = RoyalBlue, contentColor = WarmParchment),
+                            modifier = Modifier.testTag("gather_story_clue_button")
+                        ) {
+                            Text(if (alreadyAskedCulture) "Asked" else "Investigate")
+                        }
+                    }
+                }
+            }
+        }
+
+        // Dedicated Professions & Minigames
+        item {
+            Text("LOCAL PROFESSIONS & WORK MINIGAMES", style = MaterialTheme.typography.labelLarge, color = BurnishedGold)
+        }
+        items(availableProfessions, key = { it.name }) { prof ->
+            WarPanelCard(modifier = Modifier.fillMaxWidth()) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(prof.title, style = MaterialTheme.typography.titleMedium, color = PaleGold)
+                        Text(prof.subtitle, style = MaterialTheme.typography.bodySmall, color = AgedScroll)
+                    }
+                    Button(
+                        onClick = {
+                            SoundManager.playUiClick()
+                            onOpenProfession(prof)
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = ForestEmerald, contentColor = WarmParchment),
+                        modifier = Modifier.testTag("work_profession_${prof.name}")
+                    ) {
+                        Text("Work")
+                    }
+                }
+            }
+        }
+
         // Quests
         item {
             WarPanelCard(modifier = Modifier.fillMaxWidth()) {
-                Text("Local Contracts & Quests", style = MaterialTheme.typography.titleLarge, color = PaleGold)
+                Text("Local Contracts & Warfare Quests", style = MaterialTheme.typography.titleLarge, color = PaleGold)
                 Spacer(Modifier.height(6.dp))
                 if (activeHere != null) {
                     Text(activeHere.title, style = MaterialTheme.typography.titleMedium, color = BurnishedGold)
@@ -588,20 +813,134 @@ private fun KeepAndArenaTab(
                     if (activeHere.progress >= activeHere.targetCount) {
                         Spacer(Modifier.height(6.dp))
                         Button(
-                            onClick = { onClaimQuest(activeHere.id) },
+                            onClick = {
+                                SoundManager.playCoins()
+                                onClaimQuest(activeHere.id)
+                            },
                             colors = ButtonDefaults.buttonColors(containerColor = ForestEmerald)
                         ) {
                             Text("Claim Reward")
                         }
                     }
                 } else {
-                    Text("Speak with local notables for paid contracts.", style = MaterialTheme.typography.bodyMedium, color = AgedScroll)
-                    Spacer(Modifier.height(6.dp))
-                    OutlinedButton(onClick = {
-                        SoundManager.playUiClick()
-                        onAcceptQuest(settlement.id)
-                    }) {
-                        Text("Request Contract", color = BurnishedGold)
+                    Text("Choose a settlement contract or ask local Warchiefs for war aid:", style = MaterialTheme.typography.bodyMedium, color = AgedScroll)
+                    Spacer(Modifier.height(8.dp))
+                    val questChoices = listOf(
+                        QuestType.HUNT_BANDITS to "Bandits (680g)",
+                        QuestType.DELIVER_GRAIN to "Grain (520g)",
+                        QuestType.ESCORT_CARGO to "Freight Haul (780g)",
+                        QuestType.RESCUE_CAPTIVE to "Rescue Kin (920g)",
+                        QuestType.AID_IN_WAR to "Aid in War (+14 Favor)"
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(questChoices) { (qType, label) ->
+                            OutlinedButton(
+                                onClick = {
+                                    SoundManager.playUiClick()
+                                    onAcceptTypedQuest(settlement.id, qType)
+                                },
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                modifier = Modifier.testTag("accept_quest_${qType.name}")
+                            ) {
+                                Text(label, style = MaterialTheme.typography.labelSmall, color = BurnishedGold)
+                            }
+                        }
+                        item {
+                            TextButton(onClick = {
+                                SoundManager.playUiClick()
+                                onAcceptQuest(settlement.id)
+                            }) {
+                                Text("Random", color = PaleGold)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Settlement Notables (Bannerlord NPC Quest Givers)
+        item {
+            Text("SETTLEMENT NOTABLES (${settlementNotables.size})", style = MaterialTheme.typography.labelLarge, color = BurnishedGold)
+        }
+        items(settlementNotables, key = { it.id }) { notable ->
+            val notableQuestHere = campaign.activeQuests.firstOrNull {
+                it.giverSettlementId == settlement.id && it.giverNotableName == notable.name
+            }
+            WarPanelCard(
+                modifier = Modifier.fillMaxWidth(),
+                borderColor = if (notableQuestHere != null) ForestEmerald else IronBorder
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Image(
+                        painter = painterResource(id = cultureNpcPortraitRes(notable.culture, notable.isFemale, 40)),
+                        contentDescription = notable.name,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .border(1.dp, BurnishedGold, RoundedCornerShape(8.dp))
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("${notable.name} — ${notable.roleTitle}", style = MaterialTheme.typography.titleMedium, color = PaleGold)
+                        Text(notable.factionTraitLabel, style = MaterialTheme.typography.bodySmall, color = AgedScroll)
+                        if (notableQuestHere != null) {
+                            Text(
+                                "Active Quest: ${notableQuestHere.progress}/${notableQuestHere.targetCount}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = ForestEmerald,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                    Button(
+                        onClick = {
+                            SoundManager.playUiClick()
+                            activeNotable = notable
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = BurnishedGold, contentColor = ObsidianNight),
+                        modifier = Modifier.testTag("talk_notable_${notable.id}")
+                    ) {
+                        Text("Talk", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+
+        // Warchiefs Holding Court Here
+        if (warchiefsInCourt.isNotEmpty()) {
+            item {
+                Text("WARCHIEFS IN COURT (${warchiefsInCourt.size})", style = MaterialTheme.typography.labelLarge, color = BurnishedGold)
+            }
+            items(warchiefsInCourt, key = { it.id }) { noble ->
+                WarPanelCard(modifier = Modifier.fillMaxWidth()) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Image(
+                            painter = painterResource(id = noblePortraitRes(noble)),
+                            contentDescription = noble.name,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .border(1.dp, BurnishedGold, RoundedCornerShape(8.dp))
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("${noble.title} ${noble.name}", style = MaterialTheme.typography.titleMedium, color = PaleGold)
+                            Text(
+                                "${noble.clanName} • Favor ${noble.favorWithPlayer} • Loyalty ${noble.loyaltyToRuler}%",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = AgedScroll
+                            )
+                        }
+                        Button(
+                            onClick = {
+                                SoundManager.playUiClick()
+                                onTalkToNoble(noble.id)
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = RoyalBlue, contentColor = WarmParchment),
+                            modifier = Modifier.testTag("talk_court_noble_${noble.id}")
+                        ) {
+                            Text("Talk")
+                        }
                     }
                 }
             }
@@ -611,18 +950,24 @@ private fun KeepAndArenaTab(
         if (faction != null && settlement.type != SettlementType.VILLAGE && campaign.clan.allegianceFactionId != faction.id) {
             item {
                 WarPanelCard(modifier = Modifier.fillMaxWidth()) {
-                    Text("Lord's Hall — ${faction.name}", style = MaterialTheme.typography.titleLarge, color = PaleGold)
+                    Text("Warchief's Hall — ${faction.name}", style = MaterialTheme.typography.titleLarge, color = PaleGold)
                     Text("Ruler: ${faction.rulerName}", style = MaterialTheme.typography.bodyMedium, color = AgedScroll)
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(
-                            onClick = { onJoinMercenary(faction.id) },
+                            onClick = {
+                                SoundManager.playUiClick()
+                                onJoinMercenary(faction.id)
+                            },
                             modifier = Modifier.weight(1f)
                         ) {
                             Text("Mercenary Oath", color = BurnishedGold)
                         }
                         Button(
-                            onClick = { onSwearVassal(faction.id) },
+                            onClick = {
+                                SoundManager.playUiClick()
+                                onSwearVassal(faction.id)
+                            },
                             modifier = Modifier.weight(1f),
                             colors = ButtonDefaults.buttonColors(containerColor = RoyalBlue)
                         ) {
@@ -633,33 +978,319 @@ private fun KeepAndArenaTab(
             }
         }
 
-        // Workshops in Towns
-        if (settlement.type == SettlementType.TOWN) {
-            item {
-                Text("OPEN A WORKSHOP (PASSIVE INCOME)", style = MaterialTheme.typography.labelLarge, color = BurnishedGold)
+        // Carbon-Copy Bannerlord Town Workshops & Caravan Formation
+        townWorkshopsAndCaravanSection(
+            campaign = campaign,
+            settlement = settlement,
+            onBuyWorkshopPlot = onBuyWorkshopPlot,
+            onConvertWorkshopType = onConvertWorkshopType,
+            onToggleWorkshopWarehouse = onToggleWorkshopWarehouse,
+            onDepositWorkshopInput = onDepositWorkshopInput,
+            onCollectWorkshopOutput = onCollectWorkshopOutput,
+            onSellWorkshopPlot = onSellWorkshopPlot,
+            onOpenCaravanDialog = { showCaravanDialog = true }
+        )
+    }
+}
+
+@Composable
+private fun MerchantHallDialog(
+    campaign: CampaignState,
+    settlement: Settlement,
+    onDismiss: () -> Unit
+) {
+    val report = remember(settlement.id, campaign.day, campaign.hero.trade) {
+        EconomyEngine.analyzeMerchantHall(campaign, settlement)
+    }
+    var searchQuery by remember(settlement.id) { mutableStateOf("") }
+    val searchResults = remember(settlement.id, searchQuery, campaign.day) {
+        EconomyEngine.searchSellDestinations(campaign, settlement, searchQuery)
+    }
+
+    AlertDialog(
+        onDismissRequest = {
+            SoundManager.playUiClick()
+            onDismiss()
+        },
+        containerColor = ForgedIron,
+        titleContentColor = PaleGold,
+        textContentColor = WarmParchment,
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Default.Storefront, contentDescription = null, tint = BurnishedGold)
+                Text("Merchant Hall: ${settlement.name}")
             }
-            items(WorkshopType.entries) { wsType ->
-                val alreadyHere = campaign.clan.workshops.any { it.townId == settlement.id && it.type == wsType }
-                WarPanelCard(modifier = Modifier.fillMaxWidth()) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(wsType.label, style = MaterialTheme.typography.titleMedium, color = PaleGold)
+        },
+        text = {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 430.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                // 1. Local Product & Best Export
+                item {
+                    WarPanelCard(modifier = Modifier.fillMaxWidth(), borderColor = BurnishedGold) {
+                        Text("LOCAL PRODUCT", style = MaterialTheme.typography.labelMedium, color = BurnishedGold)
+                        val lp = report.localProductBestSell
+                        if (lp != null) {
                             Text(
-                                "Input: ${wsType.inputGood.displayName}  •  Est. +${wsType.baseDailyProfit + settlement.prosperity / 180}g/day",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = AgedScroll
+                                "${report.localProduct.displayName} (Buy ${lp.localBuyPrice}g • Stock ${lp.localStock})",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = PaleGold
+                            )
+                            Text(
+                                "Best Export: Sell in ${lp.bestSellTownName} for ${lp.bestSellPrice}g (+${lp.netProfitPerUnit}g/unit profit, ${lp.distance}m)",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (lp.netProfitPerUnit > 0) ForestEmerald else AgedScroll
+                            )
+                        } else {
+                            Text(report.localProduct.displayName, style = MaterialTheme.typography.titleSmall, color = PaleGold)
+                        }
+                    }
+                }
+
+                // 2. What is Good to Buy Here & Where to Sell
+                item {
+                    Text("BEST BUYS HERE & SELL ROUTES", style = MaterialTheme.typography.labelLarge, color = FrostCyan)
+                }
+                items(report.bestBuysHere.take(4), key = { it.good.name }) { row ->
+                    WarPanelCard(modifier = Modifier.fillMaxWidth()) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("${row.good.displayName} (${row.localBuyPrice}g)", style = MaterialTheme.typography.titleSmall, color = PaleGold)
+                            Text(
+                                "${if (row.netProfitPerUnit >= 0) "+" else ""}${row.netProfitPerUnit}g/u",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (row.netProfitPerUnit > 0) ForestEmerald else CrimsonBanner,
+                                fontWeight = FontWeight.Bold
                             )
                         }
-                        Button(
-                            onClick = { onBuyWorkshop(settlement.id, wsType) },
-                            enabled = !alreadyHere && campaign.playerGold >= wsType.cost,
-                            colors = ButtonDefaults.buttonColors(containerColor = BurnishedGold, contentColor = ObsidianNight)
-                        ) {
-                            Text(if (alreadyHere) "Owned" else "${wsType.cost}g")
+                        Text(
+                            "Sell in ${row.bestSellTownName} (~${row.bestSellPrice}g) • Stock ${row.localStock} • ${row.distance}m",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = AgedScroll
+                        )
+                    }
+                }
+
+                // 3. Item Sell-Price Search (e.g. "Grain")
+                item {
+                    HorizontalDivider(color = IronBorder)
+                    Spacer(Modifier.height(4.dp))
+                    Text("SEARCH SELL MARKETS BY ITEM", style = MaterialTheme.typography.labelLarge, color = BurnishedGold)
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        placeholder = { Text("Search good (e.g. Grain, Silk, Iron)...", color = AshGrey) },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Search Item", tint = BurnishedGold) },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("merchant_hall_search_field")
+                    )
+                }
+                if (searchResults.isEmpty()) {
+                    item {
+                        Text("No matching trade good found. Try Grain, Iron Ore, Wine, Silk, or Olive Oil.", style = MaterialTheme.typography.bodySmall, color = AgedScroll)
+                    }
+                } else {
+                    items(searchResults.take(5), key = { it.settlementId + it.good.name }) { dest ->
+                        WarPanelCard(modifier = Modifier.fillMaxWidth(), borderColor = if (dest.profitSpread > 0) ForestEmerald else IronBorder) {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("${dest.settlementName} (${dest.good.displayName})", style = MaterialTheme.typography.titleSmall, color = PaleGold)
+                                Text(
+                                    "Sell ${dest.sellPrice}g",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = BurnishedGold,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            Text(
+                                "Here: ${dest.cheapestBuyPrice}g • Est. Profit: ${if (dest.profitSpread >= 0) "+" else ""}${dest.profitSpread}g/u • ${dest.distance}m",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (dest.profitSpread > 0) ForestEmerald else AgedScroll
+                            )
                         }
                     }
                 }
             }
+        },
+        confirmButton = {
+            TextButton(onClick = { SoundManager.playUiClick(); onDismiss() }) {
+                Text("Close Ledger", color = PaleGold)
+            }
         }
-    }
+    )
 }
+
+@Composable
+private fun SettlementNotableDialog(
+    campaign: CampaignState,
+    settlement: Settlement,
+    notable: SettlementNotable,
+    onDismiss: () -> Unit,
+    onAcceptNotableQuest: (QuestType) -> Unit,
+    onClaimQuest: (String) -> Unit,
+    onGatherStoryClue: () -> Unit
+) {
+    val activeHere = campaign.activeQuests.firstOrNull { it.giverSettlementId == settlement.id }
+    val tradeTip = remember(settlement.id, campaign.day) {
+        EconomyEngine.tradeHintForSettlement(campaign, settlement)
+    }
+    var speechLine by remember(notable.id) { mutableStateOf("\"${notable.greeting}\"") }
+    var showQuestMenu by remember(notable.id) { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = {
+            SoundManager.playUiClick()
+            onDismiss()
+        },
+        containerColor = ForgedIron,
+        titleContentColor = PaleGold,
+        textContentColor = WarmParchment,
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Image(
+                    painter = painterResource(id = cultureNpcPortraitRes(notable.culture, notable.isFemale, 40)),
+                    contentDescription = notable.name,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(50.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .border(1.5.dp, BurnishedGold, RoundedCornerShape(10.dp))
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(notable.name, style = MaterialTheme.typography.titleLarge, color = PaleGold)
+                    Text("${notable.roleTitle} of ${settlement.name}", style = MaterialTheme.typography.bodySmall, color = BurnishedGold)
+                    Text(notable.factionTraitLabel, style = MaterialTheme.typography.labelSmall, color = AgedScroll)
+                }
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = SmokedBronze,
+                    border = BorderStroke(1.dp, IronBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        speechLine,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = WarmParchment,
+                        modifier = Modifier.padding(10.dp)
+                    )
+                }
+
+                if (activeHere != null) {
+                    WarPanelCard(modifier = Modifier.fillMaxWidth(), borderColor = ForestEmerald) {
+                        Text(activeHere.title, style = MaterialTheme.typography.titleSmall, color = BurnishedGold)
+                        Text(activeHere.description, style = MaterialTheme.typography.bodySmall, color = AgedScroll)
+                        Text(
+                            "Progress: ${activeHere.progress}/${activeHere.targetCount} • Reward: ${activeHere.rewardGold}g (+15 Prosperity)",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = FrostCyan
+                        )
+                        if (activeHere.progress >= activeHere.targetCount) {
+                            Spacer(Modifier.height(6.dp))
+                            Button(
+                                onClick = {
+                                    SoundManager.playCoins()
+                                    onClaimQuest(activeHere.id)
+                                    speechLine = "\"Well done, Warchief! ${settlement.name} is forever in your debt.\""
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = ForestEmerald),
+                                modifier = Modifier.fillMaxWidth().testTag("notable_claim_quest_button")
+                            ) {
+                                Text("Turn In Contract & Claim Reward")
+                            }
+                        }
+                    }
+                } else if (showQuestMenu) {
+                    Text("Available Tasks from ${notable.name}:", style = MaterialTheme.typography.labelLarge, color = BurnishedGold)
+                    notable.offeredQuests.forEach { qType ->
+                        val label = when (qType) {
+                            QuestType.ESCORT_CARGO -> "Escort Caravan Freight (+780g, +15 Prosperity)"
+                            QuestType.DELIVER_GRAIN -> "Deliver 8 Grain Shipment (+520g, +15 Prosperity)"
+                            QuestType.RESCUE_CAPTIVE -> "Rescue Kidnapped Kin (+920g, +15 Prosperity)"
+                            QuestType.HUNT_BANDITS -> "Clear Marauders on Roads (+680g, +15 Prosperity)"
+                            QuestType.AID_IN_WAR -> "Aid Garrison War Patrols (+1,150g, +14 Favor)"
+                            QuestType.BOUNTY_LORD -> "Strike Enemy Raiders (+1,100g, +14 Favor)"
+                            QuestType.PATROL_AREA -> "Guard Trade Roads (+680g, +15 Prosperity)"
+                        }
+                        Button(
+                            onClick = {
+                                SoundManager.playOrderDrum()
+                                onAcceptNotableQuest(qType)
+                                speechLine = "\"Thank the heavens! Bring word to ${settlement.name} once the task is done.\""
+                                showQuestMenu = false
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = RoyalBlue, contentColor = WarmParchment),
+                            modifier = Modifier.fillMaxWidth().testTag("notable_accept_${qType.name}")
+                        ) {
+                            Text(label, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+
+                // Dialogue Choices
+                OutlinedButton(
+                    onClick = {
+                        SoundManager.playUiClick()
+                        showQuestMenu = true
+                        speechLine = if (activeHere != null) {
+                            "\"You already hold a writ in ${settlement.name}. Complete '${activeHere.title}' first.\""
+                        } else {
+                            "\"Aye, we could sorely use a capable warband in ${settlement.name}. Hear out these contracts:\""
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().testTag("notable_ask_tasks_button")
+                ) {
+                    Text("Is there any work or trouble in ${settlement.name}?", color = BurnishedGold)
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        SoundManager.playUiClick()
+                        showQuestMenu = false
+                        val supplyText = settlement.lastSupplyNote.ifBlank { "${settlement.name} trades steadily in ${settlement.primaryGoodId.displayName}." }
+                        val hintText = if (tradeTip.isNotBlank()) " $tradeTip" else ""
+                        speechLine = "\"$supplyText$hintText Our walls stand at ${settlement.loyalty}% loyalty and ${settlement.prosperity} prosperity.\""
+                    },
+                    modifier = Modifier.fillMaxWidth().testTag("notable_ask_rumors_button")
+                ) {
+                    Text("What news of trade & local affairs?", color = FrostCyan)
+                }
+
+                if (!campaign.story.dragonBannerAssembled && settlement.type != SettlementType.VILLAGE) {
+                    val askedCulture = settlement.culture.name in campaign.story.spokeWithCultureIds
+                    OutlinedButton(
+                        onClick = {
+                            SoundManager.playUiClick()
+                            showQuestMenu = false
+                            if (askedCulture) {
+                                speechLine = "\"Our elders have already shared all we know of Emperor Neretzes' Battle of Pendraic.\""
+                            } else {
+                                onGatherStoryClue()
+                                speechLine = "\"Ah, the Dragon Banner of Neretzes... Speak with our elders—they still guard a relic of Pendraic!\""
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth().testTag("notable_ask_banner_button")
+                    ) {
+                        Text(
+                            if (askedCulture) "Ask about Neretzes' Dragon Banner (Done)" else "Ask about Neretzes' Dragon Banner",
+                            color = PaleGold
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { SoundManager.playUiClick(); onDismiss() }) {
+                Text("Farewell", color = PaleGold)
+            }
+        }
+    )
+}
+

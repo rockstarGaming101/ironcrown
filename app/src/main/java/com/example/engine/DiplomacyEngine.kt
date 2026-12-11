@@ -17,14 +17,8 @@ object DiplomacyEngine {
         return if (fA?.warsWith?.contains(facB) == true) DiplomaticStance.WAR else DiplomaticStance.NEUTRAL
     }
 
-    fun fameMultiplier(fame: Int): Int = when {
-        fame >= 1250 -> 25
-        fame >= 700 -> 18
-        fame >= 350 -> 12
-        fame >= 160 -> 7
-        fame >= 60 -> 3
-        else -> 0
-    }
+    fun fameMultiplier(fame: Int): Int =
+        CampaignEngine.fameTierInfo(fame).persuasionBonusPct
 
     fun persuasionChancePercent(hero: HeroStats, relation: Int, difficulty: Int): Int {
         val base = 42 + hero.charisma * 7 + fameMultiplier(hero.fame) + (relation / 3)
@@ -239,14 +233,14 @@ object DiplomacyEngine {
     fun recruitRivalNoble(state: CampaignState, sourceFactionId: String): DiplomacyOutcome {
         val myFacId = state.clan.allegianceFactionId
         if (state.clan.allegianceType != AllegianceType.RULER || myFacId == null) {
-            return DiplomacyOutcome(state, "Only a Sovereign Ruler can persuade rival lords to defect.", false)
+            return DiplomacyOutcome(state, "Only a Sovereign Ruler can persuade rival warchiefs to defect.", false)
         }
         if (state.clan.influence < 30 || state.playerGold < 2500) {
             return DiplomacyOutcome(state, "Requires 30 Influence and 2,500 Denars to sway a noble clan.", false)
         }
-        val rivalLord = state.worldParties.firstOrNull {
+        val rivalWarchief = state.worldParties.firstOrNull {
             it.type == WorldPartyType.LORD && it.factionId == sourceFactionId && it.defeatedUntilDay <= state.day
-        } ?: return DiplomacyOutcome(state, "No active rival noble lord available to defect right now.", false)
+        } ?: return DiplomacyOutcome(state, "No active rival noble warchief available to defect right now.", false)
 
         val rel = state.clan.relationWithFactions[sourceFactionId] ?: 0
         val chance = persuasionChancePercent(state.hero, rel, difficulty = 28)
@@ -259,7 +253,7 @@ object DiplomacyEngine {
         }
 
         val nextParties = state.worldParties.map { p ->
-            if (p.id == rivalLord.id) p.copy(factionId = myFacId, name = "Lord ${rivalLord.name.take(12)} (Allied)") else p
+            if (p.id == rivalWarchief.id) p.copy(factionId = myFacId, name = "Warchief ${rivalWarchief.name.take(12)} (Allied)") else p
         }
         val nextFactions = state.factions.map { f ->
             when (f.id) {
@@ -268,7 +262,7 @@ object DiplomacyEngine {
                 else -> f
             }
         }
-        val msg = "${rivalLord.name} defected to your banner!"
+        val msg = "${rivalWarchief.name} defected to your banner!"
         return DiplomacyOutcome(
             state.copy(
                 playerGold = state.playerGold - 2500,
@@ -311,7 +305,7 @@ object DiplomacyEngine {
 
     fun assembleRoyalArmy(state: CampaignState): DiplomacyOutcome {
         val myFacId = state.clan.allegianceFactionId
-            ?: return DiplomacyOutcome(state, "Join or found a Kingdom to summon allied lords.", false)
+            ?: return DiplomacyOutcome(state, "Join or found a Kingdom to summon allied warchiefs.", false)
         if (state.clan.influence < 30) {
             return DiplomacyOutcome(state, "Need 30 Influence to summon a Royal Army.", false)
         }
@@ -332,7 +326,7 @@ object DiplomacyEngine {
         } else state.playerTroops
 
         val msg = if (summonedCount > 0) {
-            "Summoned $summonedCount allied lord hosts to rally to your position!"
+            "Summoned $summonedCount allied warchief hosts to rally to your position!"
         } else {
             "Royal Call to Arms! +6 retainers rallied to your banner."
         }
@@ -346,6 +340,96 @@ object DiplomacyEngine {
             msg,
             true
         )
+    }
+
+    fun grantFiefToCompanion(state: CampaignState, settlementId: String, companionId: String): DiplomacyOutcome {
+        val myFacId = state.clan.allegianceFactionId
+        if (state.clan.allegianceType != AllegianceType.RULER || myFacId == null) {
+            return DiplomacyOutcome(state, "Only a Sovereign Ruler may elevate a companion to a landed Vassal Warchief.", false)
+        }
+        val fief = state.settlements.firstOrNull { it.id == settlementId && it.ownedByPlayer && it.type != SettlementType.VILLAGE }
+            ?: return DiplomacyOutcome(state, "Select an owned Castle or Town to grant as a vassal fief.", false)
+        if (companionId !in state.clan.companionIds) {
+            return DiplomacyOutcome(state, "Companion is not currently in your clan.", false)
+        }
+        val comp = com.example.data.WorldCatalog.findCommander(state, companionId)
+            ?: return DiplomacyOutcome(state, "Companion record not found.", false)
+
+        val nobleId = "nob_vassal_${companionId}_${state.day}"
+        val partyId = "lord_vassal_${companionId}_${state.day}"
+        val clanName = "Clan ${comp.name}"
+        val (sx, sy) = com.example.data.CalradiaNavGraph.clampToNearestLand(fief.x + 28f, fief.y + 22f)
+        val vassalParty = WorldParty(
+            id = partyId,
+            name = "${comp.name}'s Host",
+            type = WorldPartyType.LORD,
+            factionId = myFacId,
+            x = sx,
+            y = sy,
+            targetX = fief.x,
+            targetY = fief.y,
+            targetSettlementId = fief.id,
+            troops = com.example.data.WorldCatalog.buildCultureGarrrison(comp.culture, 46),
+            gold = 2600,
+            speed = 92f,
+            aiState = PartyAiState.PATROL,
+            homeCulture = comp.culture
+        )
+        val vassalNoble = NoblePerson(
+            id = nobleId,
+            name = comp.name,
+            clanName = clanName,
+            factionId = myFacId,
+            culture = comp.culture,
+            age = 28,
+            isFemale = false,
+            isRuler = false,
+            isEligibleForMarriage = true,
+            favorWithPlayer = 55,
+            loyaltyToRuler = 90,
+            charisma = 4,
+            prowess = (comp.attack / 8).coerceIn(3, 6),
+            homeSettlementId = fief.id,
+            partyId = partyId,
+            title = "Warchief"
+        )
+
+        val oldDispatchedId = state.dispatchedCommanders[companionId]
+        val nextParties = state.worldParties.filterNot { it.id == oldDispatchedId } + vassalParty
+        val nextSettlements = state.settlements.map { s ->
+            when {
+                s.id == fief.id || (s.type == SettlementType.VILLAGE && s.boundTownId == fief.id) ->
+                    s.copy(factionId = myFacId, ownerName = comp.name, ownedByPlayer = false)
+                else -> s
+            }
+        }
+        val nextFactions = state.factions.map { f ->
+            if (f.id == myFacId) f.copy(nobleClansCount = f.nobleClansCount + 1) else f
+        }
+        val nextRoles = state.clan.clanRoles.filterValues { it != companionId }
+        val nextCmdRoles = state.commanderRoles - companionId
+        val nextDispatched = state.dispatchedCommanders - companionId
+
+        val msg = "${comp.name} elevated to Vassal Warchief of ${fief.name} ($clanName)!"
+        val log = CampaignLogEntry(state.day, "NEW VASSAL CLAN: $msg", LogCategory.POLITICS)
+        val nextState = state.copy(
+            settlements = nextSettlements,
+            factions = nextFactions,
+            nobles = state.nobles + vassalNoble,
+            worldParties = nextParties,
+            commanderRoles = nextCmdRoles,
+            dispatchedCommanders = nextDispatched,
+            clan = state.clan.copy(
+                companionIds = state.clan.companionIds - companionId,
+                clanRoles = nextRoles,
+                influence = state.clan.influence + 25,
+                renown = state.clan.renown + 30,
+                vassalClansCreated = state.clan.vassalClansCreated + 1
+            ),
+            hero = state.hero.copy(fame = state.hero.fame + 35, xp = state.hero.xp + 60),
+            chronicle = (listOf(log) + state.chronicle).take(40)
+        )
+        return DiplomacyOutcome(QuestAndStoryEngine.evaluateStoryProgress(nextState), msg, true)
     }
 
     fun recordBattleWarScore(state: CampaignState, enemyFactionId: String?, won: Boolean): CampaignState {
@@ -385,35 +469,61 @@ object DiplomacyEngine {
             }
         }
 
-        // Periodic AI diplomacy evolution every 10 days
-        var nextFactions = state.factions.toMutableList()
-        var nextTreaties = state.treaties.toMutableList()
+        // Active diplomacy evolution every 5 days (Alliances, Warscore Peace, Border Friction)
+        val nextFactions = state.factions.map { f ->
+            if (f.warsWith.isEmpty() && f.warExhaustion > 0) {
+                f.copy(warExhaustion = (f.warExhaustion - 2).coerceAtLeast(0))
+            } else f
+        }.toMutableList()
+        val nextTreaties = state.treaties.toMutableList()
 
-        if (state.day % 10 == 0 && nextFactions.size >= 2) {
+        if (state.day % 5 == 0 && nextFactions.size >= 2) {
             val fA = nextFactions.random()
             val fB = nextFactions.filter { it.id != fA.id }.random()
             if (fA.id != myFacId && fB.id != myFacId) {
-                val stance = getStance(state, fA.id, fB.id)
-                if (stance == DiplomaticStance.WAR && Random.nextFloat() < 0.45f) {
+                val treaty = nextTreaties.firstOrNull { it.involves(fA.id, fB.id) }
+                val stance = treaty?.stance ?: if (fB.id in fA.warsWith) DiplomaticStance.WAR else DiplomaticStance.NEUTRAL
+                val warScore = treaty?.let { kotlin.math.abs(it.warScoreAtoB) } ?: 0
+                val truceOver = treaty == null || treaty.truceUntilDay <= state.day
+
+                if (stance == DiplomaticStance.WAR && (fA.warExhaustion >= 36 || fB.warExhaustion >= 36 || warScore >= 35 || Random.nextFloat() < 0.30f)) {
                     val idxA = nextFactions.indexOfFirst { it.id == fA.id }
                     val idxB = nextFactions.indexOfFirst { it.id == fB.id }
-                    nextFactions[idxA] = fA.copy(warsWith = fA.warsWith - fB.id)
-                    nextFactions[idxB] = fB.copy(warsWith = fB.warsWith - fA.id)
+                    nextFactions[idxA] = fA.copy(warsWith = fA.warsWith - fB.id, warExhaustion = (fA.warExhaustion - 28).coerceAtLeast(0))
+                    nextFactions[idxB] = fB.copy(warsWith = fB.warsWith - fA.id, warExhaustion = (fB.warExhaustion - 28).coerceAtLeast(0))
                     nextTreaties.removeAll { it.involves(fA.id, fB.id) }
                     nextTreaties.add(DiplomaticTreaty(fA.id, fB.id, DiplomaticStance.NON_AGGRESSION, signedDay = state.day, truceUntilDay = state.day + 12))
-                    logs.add(0, CampaignLogEntry(state.day, "${fA.name} and ${fB.name} signed a Peace Treaty.", LogCategory.POLITICS))
-                } else if (stance == DiplomaticStance.NEUTRAL && fA.warsWith.size < 2 && Random.nextFloat() < 0.35f) {
+                    logs.add(0, CampaignLogEntry(state.day, "${fA.name} and ${fB.name} signed a Peace Treaty (12-day truce).", LogCategory.POLITICS))
+                } else if (stance != DiplomaticStance.WAR && stance != DiplomaticStance.ALLIANCE && truceOver && fA.warsWith.size < 2 && Random.nextFloat() < 0.50f) {
                     val idxA = nextFactions.indexOfFirst { it.id == fA.id }
                     val idxB = nextFactions.indexOfFirst { it.id == fB.id }
-                    nextFactions[idxA] = fA.copy(warsWith = fA.warsWith + fB.id)
-                    nextFactions[idxB] = fB.copy(warsWith = fB.warsWith + fA.id)
+                    nextFactions[idxA] = fA.copy(warsWith = (fA.warsWith + fB.id).distinct())
+                    nextFactions[idxB] = fB.copy(warsWith = (fB.warsWith + fA.id).distinct())
                     nextTreaties.removeAll { it.involves(fA.id, fB.id) }
                     nextTreaties.add(DiplomaticTreaty(fA.id, fB.id, DiplomaticStance.WAR, signedDay = state.day))
-                    logs.add(0, CampaignLogEntry(state.day, "${fA.name} declared WAR upon ${fB.name}!", LogCategory.WAR))
-                } else if (stance == DiplomaticStance.NON_AGGRESSION && Random.nextFloat() < 0.3f) {
+                    logs.add(0, CampaignLogEntry(state.day, "WAR! ${fA.name} declared war upon ${fB.name}!", LogCategory.WAR))
+
+                    // Call-to-Arms for any Military Allies of B
+                    nextFactions.filter { ally ->
+                        ally.id != fA.id && ally.id != fB.id && ally.id != myFacId &&
+                            nextTreaties.any { t -> t.involves(ally.id, fB.id) && t.stance == DiplomaticStance.ALLIANCE }
+                    }.forEach { ally ->
+                        val aIdx = nextFactions.indexOfFirst { it.id == ally.id }
+                        val faCur = nextFactions[idxA]
+                        nextFactions[aIdx] = ally.copy(warsWith = (ally.warsWith + fA.id).distinct())
+                        nextFactions[idxA] = faCur.copy(warsWith = (faCur.warsWith + ally.id).distinct())
+                        nextTreaties.removeAll { it.involves(ally.id, fA.id) }
+                        nextTreaties.add(DiplomaticTreaty(ally.id, fA.id, DiplomaticStance.WAR, signedDay = state.day))
+                        logs.add(0, CampaignLogEntry(state.day, "ALLIANCE HONORED: ${ally.name} joined ${fB.name} at war against ${fA.name}!", LogCategory.WAR))
+                    }
+                } else if (stance == DiplomaticStance.NON_AGGRESSION && truceOver && Random.nextFloat() < 0.35f) {
                     nextTreaties.removeAll { it.involves(fA.id, fB.id) }
-                    nextTreaties.add(DiplomaticTreaty(fA.id, fB.id, DiplomaticStance.TRADE_PACT, signedDay = state.day))
+                    nextTreaties.add(DiplomaticTreaty(fA.id, fB.id, DiplomaticStance.TRADE_PACT, signedDay = state.day, truceUntilDay = state.day + 14))
                     logs.add(0, CampaignLogEntry(state.day, "${fA.name} & ${fB.name} ratified a Trade Pact.", LogCategory.TRADE))
+                } else if (stance == DiplomaticStance.TRADE_PACT && Random.nextFloat() < 0.25f) {
+                    nextTreaties.removeAll { it.involves(fA.id, fB.id) }
+                    nextTreaties.add(DiplomaticTreaty(fA.id, fB.id, DiplomaticStance.ALLIANCE, signedDay = state.day, truceUntilDay = state.day + 20))
+                    logs.add(0, CampaignLogEntry(state.day, "ALLIANCE! ${fA.name} & ${fB.name} forged a Military Alliance!", LogCategory.POLITICS))
                 }
             }
         }

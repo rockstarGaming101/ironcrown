@@ -5,16 +5,22 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.sp
 import com.example.data.CalradiaNavGraph
 import com.example.data.WorldCatalog
@@ -22,6 +28,248 @@ import com.example.engine.CampaignEngine
 import com.example.model.*
 import com.example.ui.theme.*
 import kotlin.math.*
+
+data class CalradiaViewBounds(
+    val left: Float,
+    val top: Float,
+    val right: Float,
+    val bottom: Float
+) {
+    fun contains(x: Float, y: Float, pad: Float = 80f): Boolean =
+        x >= left - pad && x <= right + pad && y >= top - pad && y <= bottom + pad
+
+    fun intersectsSegment(x1: Float, y1: Float, x2: Float, y2: Float, pad: Float = 60f): Boolean =
+        max(x1, x2) >= left - pad && min(x1, x2) <= right + pad &&
+            max(y1, y2) >= top - pad && min(y1, y2) <= bottom + pad
+}
+
+class CalradiaStaticGeometry {
+    val oceanBrush: Brush = Brush.verticalGradient(
+        colors = listOf(Color(0xFF132736), Color(0xFF1A3A4F), Color(0xFF122534))
+    )
+    val mainContinent: Path = buildMainContinentPath()
+    val aseraiContinent: Path = buildAseraiContinentPath()
+    val snowZone: Path = Path().apply {
+        moveTo(640f, 175f)
+        lineTo(2560f, 210f)
+        cubicTo(2600f, 360f, 2320f, 435f, 1950f, 420f)
+        cubicTo(1550f, 445f, 1180f, 395f, 780f, 375f)
+        close()
+    }
+    val loch: Path = Path().apply {
+        moveTo(1075f, 650f)
+        cubicTo(1140f, 615f, 1215f, 640f, 1205f, 705f)
+        cubicTo(1185f, 755f, 1085f, 745f, 1075f, 650f)
+        close()
+    }
+    val rivers: List<Path> = listOf(
+        Path().apply { moveTo(1020f, 735f); cubicTo(900f, 765f, 760f, 805f, 405f, 835f) },
+        Path().apply { moveTo(1610f, 610f); cubicTo(1520f, 490f, 1450f, 380f, 1385f, 220f) },
+        Path().apply { moveTo(1920f, 720f); cubicTo(1960f, 940f, 1980f, 1150f, 1825f, 1385f) },
+        Path().apply {
+            moveTo(2760f, 340f)
+            cubicTo(2860f, 540f, 2970f, 720f, 2995f, 845f)
+            cubicTo(2950f, 1010f, 2820f, 1180f, 2720f, 1340f)
+        },
+        Path().apply { moveTo(1885f, 2060f); cubicTo(1820f, 1940f, 1740f, 1860f, 1695f, 1740f) }
+    )
+    val treeClusters: List<Pair<Float, Float>> = listOf(
+        595f to 530f, 650f to 620f, 745f to 560f, 930f to 545f,
+        995f to 630f, 1095f to 575f, 1280f to 670f, 1140f to 895f,
+        1005f to 810f, 1330f to 495f, 1620f to 360f, 1900f to 325f,
+        2280f to 370f, 770f to 1120f, 610f to 1010f
+    )
+    val mountainPaths: List<Triple<Path, Path, Path>> = listOf(
+        860f to 415f, 1050f to 370f, 1240f to 375f, 1530f to 395f, 1980f to 380f, 2290f to 440f, 2570f to 360f,
+        875f to 695f, 895f to 875f, 945f to 1045f,
+        1390f to 690f, 1380f to 855f, 1295f to 1020f,
+        2475f to 665f, 2495f to 825f, 2505f to 1035f, 2610f to 1225f,
+        1330f to 1980f, 1670f to 2110f, 2060f to 1965f, 2490f to 1995f, 2820f to 1795f
+    ).map { (mx, my) ->
+        val peak = Path().apply {
+            moveTo(mx, my - 30f); lineTo(mx + 34f, my + 20f); lineTo(mx - 34f, my + 20f); close()
+        }
+        val shade = Path().apply {
+            moveTo(mx, my - 30f); lineTo(mx + 34f, my + 20f); lineTo(mx + 2f, my + 20f); close()
+        }
+        val cap = Path().apply {
+            moveTo(mx, my - 30f); lineTo(mx + 13f, my - 11f); lineTo(mx - 12f, my - 11f); close()
+        }
+        Triple(peak, shade, cap)
+    }
+
+    val dashTerritory: PathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 10f))
+    val dashFeeder: PathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))
+    val dashRoute: PathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f))
+
+    val imperialRoadSegments: List<Pair<Offset, Offset>> = run {
+        val nodeById = CalradiaNavGraph.roadNodes.associateBy { it.id }
+        CalradiaNavGraph.roadEdges.mapNotNull { edge ->
+            if (edge.isBridge) return@mapNotNull null
+            val a = nodeById[edge.a] ?: return@mapNotNull null
+            val b = nodeById[edge.b] ?: return@mapNotNull null
+            Offset(a.x, a.y) to Offset(b.x, b.y)
+        }
+    }
+
+    data class BridgeGeometry(
+        val p1: Offset,
+        val p2: Offset,
+        val rail1Start: Offset,
+        val rail1End: Offset,
+        val rail2Start: Offset,
+        val rail2End: Offset,
+        val piers: List<Offset>
+    )
+
+    val bridgeGeometries: List<BridgeGeometry> = CalradiaNavGraph.bridges.map { br ->
+        val dx = br.x2 - br.x1
+        val dy = br.y2 - br.y1
+        val len = hypot(dx, dy).coerceAtLeast(1f)
+        val nx = -dy / len
+        val ny = dx / len
+        val halfSpan = 14f
+        val pierCount = (len / 45f).toInt().coerceAtLeast(2)
+        val piers = ArrayList<Offset>((pierCount + 1) * 2)
+        for (k in 0..pierCount) {
+            val t = k.toFloat() / pierCount
+            val px = br.x1 + dx * t
+            val py = br.y1 + dy * t
+            piers.add(Offset(px + nx * halfSpan, py + ny * halfSpan))
+            piers.add(Offset(px - nx * halfSpan, py - ny * halfSpan))
+        }
+        BridgeGeometry(
+            p1 = Offset(br.x1, br.y1),
+            p2 = Offset(br.x2, br.y2),
+            rail1Start = Offset(br.x1 + nx * halfSpan, br.y1 + ny * halfSpan),
+            rail1End = Offset(br.x2 + nx * halfSpan, br.y2 + ny * halfSpan),
+            rail2Start = Offset(br.x1 - nx * halfSpan, br.y1 - ny * halfSpan),
+            rail2End = Offset(br.x2 - nx * halfSpan, br.y2 - ny * halfSpan),
+            piers = piers
+        )
+    }
+
+    val realmTitles: List<Triple<String, Float, Float>> = listOf(
+        Triple("VLANDIA", 585f, 955f),
+        Triple("STURGIA", 1540f, 210f),
+        Triple("BATTANIA", 1135f, 675f),
+        Triple("CALRADIAN EMPIRE", 1815f, 990f),
+        Triple("KHUZAIT", 2890f, 620f),
+        Triple("ASERAI", 1910f, 1945f),
+        Triple("PERASSIC SEA", 1630f, 1575f)
+    )
+
+    // Reusable scratch path so sprite/pennant drawing allocates zero objects per frame
+    val scratchPath: Path = Path()
+}
+
+class CalradiaLabelCache {
+    private var lastZoomBucket: Int = -1
+    private val realmCache = HashMap<String, TextLayoutResult>(8)
+    private val settlementCache = HashMap<String, TextLayoutResult>(128)
+    private val partyBadgeCache = HashMap<String, TextLayoutResult>(64)
+    private val playerBadgeCache = HashMap<String, TextLayoutResult>(4)
+
+    fun syncZoom(zoom: Float): Int {
+        val bucket = (zoom * 6f).roundToInt().coerceIn(1, 40)
+        if (bucket != lastZoomBucket) {
+            lastZoomBucket = bucket
+            settlementCache.clear()
+            partyBadgeCache.clear()
+            playerBadgeCache.clear()
+        }
+        return bucket
+    }
+
+    fun getRealmLayout(
+        title: String,
+        textMeasurer: TextMeasurer
+    ): TextLayoutResult {
+        realmCache[title]?.let { return it }
+        val measured = textMeasurer.measure(
+            text = title,
+            style = TextStyle(
+                color = if (title == "PERASSIC SEA") Color(0xFF7BB3CC).copy(alpha = 0.62f) else PaleGold.copy(alpha = 0.36f),
+                fontSize = 26.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = 5.sp
+            )
+        )
+        realmCache[title] = measured
+        return measured
+    }
+
+    fun getSettlementLayout(
+        s: Settlement,
+        labelScale: Float,
+        textMeasurer: TextMeasurer
+    ): TextLayoutResult {
+        val key = if (s.isUnderSiege) "${s.id}_S" else s.id
+        settlementCache[key]?.let { return it }
+        val baseSp = when (s.type) {
+            SettlementType.TOWN -> 13f
+            SettlementType.CASTLE -> 11f
+            SettlementType.VILLAGE -> 10f
+        }
+        val labelText = if (s.isUnderSiege) "${s.name} [SIEGE]" else s.name
+        val measured = textMeasurer.measure(
+            text = labelText,
+            style = TextStyle(
+                color = when (s.type) {
+                    SettlementType.TOWN -> PaleGold
+                    SettlementType.CASTLE -> WarmParchment
+                    SettlementType.VILLAGE -> AgedScroll
+                },
+                fontSize = (baseSp * labelScale).coerceIn(5.5f, 17f).sp,
+                fontWeight = if (s.type == SettlementType.TOWN) FontWeight.Bold else FontWeight.Medium
+            )
+        )
+        settlementCache[key] = measured
+        return measured
+    }
+
+    fun getPartyBadgeLayout(
+        key: String,
+        badgeText: String,
+        color: Color,
+        labelScale: Float,
+        textMeasurer: TextMeasurer
+    ): TextLayoutResult {
+        partyBadgeCache[key]?.let { return it }
+        if (partyBadgeCache.size > 160) partyBadgeCache.clear()
+        val measured = textMeasurer.measure(
+            text = badgeText,
+            style = TextStyle(
+                color = color,
+                fontSize = (10f * labelScale).coerceIn(5.2f, 13f).sp,
+                fontWeight = FontWeight.Bold
+            )
+        )
+        partyBadgeCache[key] = measured
+        return measured
+    }
+
+    fun getPlayerBadgeLayout(
+        heroName: String,
+        partyTotal: Int,
+        labelScale: Float,
+        textMeasurer: TextMeasurer
+    ): TextLayoutResult {
+        val key = "${heroName}_$partyTotal"
+        playerBadgeCache[key]?.let { return it }
+        playerBadgeCache.clear()
+        val measured = textMeasurer.measure(
+            text = "$heroName ($partyTotal)",
+            style = TextStyle(
+                color = PaleGold,
+                fontSize = (12f * labelScale).coerceIn(6f, 15f).sp,
+                fontWeight = FontWeight.Bold
+            )
+        )
+        playerBadgeCache[key] = measured
+        return measured
+    }
+}
 
 private fun buildMainContinentPath(): Path = Path().apply {
     moveTo(310f, 250f)
@@ -59,23 +307,25 @@ private fun buildAseraiContinentPath(): Path = Path().apply {
 }
 
 fun DrawScope.drawCalradiaTerrain(
+    geometry: CalradiaStaticGeometry,
+    labelCache: CalradiaLabelCache,
+    atlas: GameSpriteAtlas,
     settlements: List<Settlement>,
-    factions: List<Faction>,
+    factionColors: Map<String, Color>,
     showTerritoryOverlay: Boolean,
     textMeasurer: TextMeasurer,
-    zoom: Float
+    zoom: Float,
+    viewBounds: CalradiaViewBounds
 ) {
-    // 1. Deep Ocean Backdrop with Perassic Sea waves
+    // 1. Deep Ocean Backdrop
     drawRect(
-        brush = Brush.verticalGradient(
-            colors = listOf(Color(0xFF132736), Color(0xFF1A3A4F), Color(0xFF122534))
-        ),
+        brush = geometry.oceanBrush,
         topLeft = Offset.Zero,
         size = Size(WorldCatalog.MAP_WIDTH, WorldCatalog.MAP_HEIGHT)
     )
 
-    val mainContinent = buildMainContinentPath()
-    val aseraiContinent = buildAseraiContinentPath()
+    val mainContinent = geometry.mainContinent
+    val aseraiContinent = geometry.aseraiContinent
 
     // Coastal shallow shelf + continent base
     drawPath(mainContinent, color = Color(0xFF28586E).copy(alpha = 0.72f), style = Stroke(width = 36f))
@@ -84,56 +334,45 @@ fun DrawScope.drawCalradiaTerrain(
     drawPath(aseraiContinent, color = Color(0xFF28586E).copy(alpha = 0.72f), style = Stroke(width = 36f))
     drawPath(aseraiContinent, color = Color(0xFFC29C5F))
 
-    // 2. Regional Biomes (clipped inside continents)
+    // 2. Regional Biomes + Territory Overlay in a single mainContinent clip pass
     clipPath(mainContinent) {
-        val snowZone = Path().apply {
-            moveTo(640f, 175f)
-            lineTo(2560f, 210f)
-            cubicTo(2600f, 360f, 2320f, 435f, 1950f, 420f)
-            cubicTo(1550f, 445f, 1180f, 395f, 780f, 375f)
-            close()
-        }
-        drawPath(snowZone, color = Color(0xFFD0DCE0).copy(alpha = 0.70f))
-
+        drawPath(geometry.snowZone, color = Color(0xFFD0DCE0).copy(alpha = 0.70f))
         drawOval(color = Color(0xFF456436).copy(alpha = 0.78f), topLeft = Offset(340f, 290f), size = Size(580f, 1180f))
         drawOval(color = Color(0xFF254124).copy(alpha = 0.85f), topLeft = Offset(870f, 405f), size = Size(555f, 650f))
         drawOval(color = Color(0xFF5D7242).copy(alpha = 0.72f), topLeft = Offset(1120f, 520f), size = Size(1380f, 890f))
         drawOval(color = Color(0xFF918149).copy(alpha = 0.84f), topLeft = Offset(2490f, 300f), size = Size(820f, 960f))
+
+        if (showTerritoryOverlay) {
+            for (s in settlements) {
+                if (s.type == SettlementType.VILLAGE || s.y >= 1560f) continue
+                val r = if (s.type == SettlementType.TOWN) 225f else 150f
+                if (!viewBounds.contains(s.x, s.y, r)) continue
+                val c = factionColors[s.factionId] ?: Color(0xFF888888)
+                drawCircle(color = c.copy(alpha = 0.30f), radius = r, center = Offset(s.x, s.y))
+                drawCircle(
+                    color = c.copy(alpha = 0.65f),
+                    radius = r,
+                    center = Offset(s.x, s.y),
+                    style = Stroke(width = 3f, pathEffect = geometry.dashTerritory)
+                )
+            }
+        }
     }
 
     clipPath(aseraiContinent) {
         drawOval(color = Color(0xFFD4B072).copy(alpha = 0.78f), topLeft = Offset(1040f, 1840f), size = Size(1920f, 380f))
-    }
-
-    // 3. Dynamic Political Faction Territory Colors (clipped neatly to land!)
-    if (showTerritoryOverlay) {
-        val factionColors = factions.associate { it.id to Color(it.colorHex) }
-        val hubs = settlements.filter { it.type != SettlementType.VILLAGE }
-        val territoryAlpha = 0.30f
-
-        clipPath(mainContinent) {
-            hubs.filter { it.y < 1560f }.forEach { s ->
-                val c = factionColors[s.factionId] ?: Color(0xFF888888)
-                val r = if (s.type == SettlementType.TOWN) 225f else 150f
-                drawCircle(color = c.copy(alpha = territoryAlpha), radius = r, center = Offset(s.x, s.y))
-                drawCircle(
-                    color = c.copy(alpha = 0.65f),
-                    radius = r,
-                    center = Offset(s.x, s.y),
-                    style = Stroke(width = 3f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 10f)))
-                )
-            }
-        }
-        clipPath(aseraiContinent) {
-            hubs.filter { it.y >= 1340f }.forEach { s ->
-                val c = factionColors[s.factionId] ?: Color(0xFF888888)
+        if (showTerritoryOverlay) {
+            for (s in settlements) {
+                if (s.type == SettlementType.VILLAGE || s.y < 1340f) continue
                 val r = if (s.type == SettlementType.TOWN) 235f else 160f
-                drawCircle(color = c.copy(alpha = territoryAlpha), radius = r, center = Offset(s.x, s.y))
+                if (!viewBounds.contains(s.x, s.y, r)) continue
+                val c = factionColors[s.factionId] ?: Color(0xFF888888)
+                drawCircle(color = c.copy(alpha = 0.30f), radius = r, center = Offset(s.x, s.y))
                 drawCircle(
                     color = c.copy(alpha = 0.65f),
                     radius = r,
                     center = Offset(s.x, s.y),
-                    style = Stroke(width = 3f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 10f)))
+                    style = Stroke(width = 3f, pathEffect = geometry.dashTerritory)
                 )
             }
         }
@@ -144,91 +383,45 @@ fun DrawScope.drawCalradiaTerrain(
     drawPath(aseraiContinent, color = Color(0xFF9C7B48).copy(alpha = 0.80f), style = Stroke(width = 5f))
 
     // 4. Inland Lakes
-    val loch = Path().apply {
-        moveTo(1075f, 650f)
-        cubicTo(1140f, 615f, 1215f, 640f, 1205f, 705f)
-        cubicTo(1185f, 755f, 1085f, 745f, 1075f, 650f)
-        close()
-    }
-    drawPath(loch, color = Color(0xFF224F64))
-    drawPath(loch, color = Color(0xFF6B8A72).copy(alpha = 0.5f), style = Stroke(width = 4f))
-
+    drawPath(geometry.loch, color = Color(0xFF224F64))
+    drawPath(geometry.loch, color = Color(0xFF6B8A72).copy(alpha = 0.5f), style = Stroke(width = 4f))
     drawOval(color = Color(0xFF235266), topLeft = Offset(2920f, 790f), size = Size(155f, 110f))
 
     // 5. Major Calradian Rivers
-    val rivers = listOf(
-        Path().apply { moveTo(1020f, 735f); cubicTo(900f, 765f, 760f, 805f, 405f, 835f) },
-        Path().apply { moveTo(1610f, 610f); cubicTo(1520f, 490f, 1450f, 380f, 1385f, 220f) },
-        Path().apply { moveTo(1920f, 720f); cubicTo(1960f, 940f, 1980f, 1150f, 1825f, 1385f) },
-        Path().apply {
-            moveTo(2760f, 340f)
-            cubicTo(2860f, 540f, 2970f, 720f, 2995f, 845f)
-            cubicTo(2950f, 1010f, 2820f, 1180f, 2720f, 1340f)
-        },
-        Path().apply { moveTo(1885f, 2060f); cubicTo(1820f, 1940f, 1740f, 1860f, 1695f, 1740f) }
-    )
-    rivers.forEach { r ->
+    for (r in geometry.rivers) {
         drawPath(r, color = Color(0xFF25576E), style = Stroke(width = 13f, cap = StrokeCap.Round))
         drawPath(r, color = Color(0xFF4785A0).copy(alpha = 0.65f), style = Stroke(width = 4.5f, cap = StrokeCap.Round))
     }
 
-    // 6. Forest Clusters
-    val treeClusters = listOf(
-        595f to 530f, 650f to 620f, 745f to 560f, 930f to 545f,
-        995f to 630f, 1095f to 575f, 1280f to 670f, 1140f to 895f,
-        1005f to 810f, 1330f to 495f, 1620f to 360f, 1900f to 325f,
-        2280f to 370f, 770f to 1120f, 610f to 1010f
-    )
-    treeClusters.forEach { (tx, ty) ->
-        drawCircle(color = Color(0xFF1A3119).copy(alpha = 0.68f), radius = 32f, center = Offset(tx, ty))
-        drawCircle(color = Color(0xFF2B4D27).copy(alpha = 0.74f), radius = 22f, center = Offset(tx - 16f, ty + 10f))
-        drawCircle(color = Color(0xFF2F552A).copy(alpha = 0.74f), radius = 20f, center = Offset(tx + 18f, ty + 8f))
+    // 6. HD Painted Forest Clusters (viewport culled)
+    val forestW = 86
+    val forestH = (forestW * atlas.forestCluster.height.toFloat() / atlas.forestCluster.width).roundToInt()
+    for ((tx, ty) in geometry.treeClusters) {
+        if (!viewBounds.contains(tx, ty, 75f)) continue
+        drawOval(
+            color = ObsidianNight.copy(alpha = 0.34f),
+            topLeft = Offset(tx - forestW * 0.42f, ty + forestH * 0.08f),
+            size = Size(forestW * 0.84f, forestH * 0.32f)
+        )
+        drawImage(
+            image = atlas.forestCluster,
+            dstOffset = IntOffset((tx - forestW / 2f).roundToInt(), (ty - forestH * 0.58f).roundToInt()),
+            dstSize = IntSize(forestW, forestH),
+            filterQuality = FilterQuality.Medium
+        )
     }
 
     // 7. Mountain Peaks
-    val mountainPeaks = listOf(
-        860f to 415f, 1050f to 370f, 1240f to 375f, 1530f to 395f, 1980f to 380f, 2290f to 440f, 2570f to 360f,
-        875f to 695f, 895f to 875f, 945f to 1045f,
-        1390f to 690f, 1380f to 855f, 1295f to 1020f,
-        2475f to 665f, 2495f to 825f, 2505f to 1035f, 2610f to 1225f,
-        1330f to 1980f, 1670f to 2110f, 2060f to 1965f, 2490f to 1995f, 2820f to 1795f
-    )
-    mountainPeaks.forEach { (mx, my) ->
-        val peak = Path().apply {
-            moveTo(mx, my - 30f); lineTo(mx + 34f, my + 20f); lineTo(mx - 34f, my + 20f); close()
-        }
-        val shade = Path().apply {
-            moveTo(mx, my - 30f); lineTo(mx + 34f, my + 20f); lineTo(mx + 2f, my + 20f); close()
-        }
-        val cap = Path().apply {
-            moveTo(mx, my - 30f); lineTo(mx + 13f, my - 11f); lineTo(mx - 12f, my - 11f); close()
-        }
+    for ((peak, shade, cap) in geometry.mountainPaths) {
         drawPath(peak, color = Color(0xFF6B6359))
         drawPath(shade, color = Color(0xFF47413A))
         drawPath(cap, color = Color(0xFFE5EAEB).copy(alpha = 0.85f))
     }
 
-    // 8. Cartography Labels
-    if (zoom <= 0.95f) {
-        val realmTitles = listOf(
-            Triple("VLANDIA", 585f, 955f),
-            Triple("STURGIA", 1540f, 210f),
-            Triple("BATTANIA", 1135f, 675f),
-            Triple("CALRADIAN EMPIRE", 1815f, 990f),
-            Triple("KHUZAIT", 2890f, 620f),
-            Triple("ASERAI", 1910f, 1945f),
-            Triple("PERASSIC SEA", 1630f, 1575f)
-        )
-        realmTitles.forEach { (title, rx, ry) ->
-            val measured = textMeasurer.measure(
-                text = title,
-                style = TextStyle(
-                    color = if (title == "PERASSIC SEA") Color(0xFF7BB3CC).copy(alpha = 0.62f) else PaleGold.copy(alpha = 0.36f),
-                    fontSize = 26.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = 5.sp
-                )
-            )
+    // 8. Cartography Labels (only at strategic zoomed-out overview, cached!)
+    if (zoom < 0.72f) {
+        for ((title, rx, ry) in geometry.realmTitles) {
+            val measured = labelCache.getRealmLayout(title, textMeasurer)
             drawText(measured, topLeft = Offset(rx - measured.size.width / 2f, ry))
         }
     }
@@ -242,227 +435,209 @@ fun DrawScope.drawCalradiaTerrain(
     )
 }
 
-fun DrawScope.drawCalradiaTradeRoads(settlements: List<Settlement>) {
-    val byId = settlements.associateBy { it.id }
-
+fun DrawScope.drawCalradiaTradeRoads(
+    geometry: CalradiaStaticGeometry,
+    settlements: List<Settlement>,
+    settlementById: Map<String, Settlement>,
+    viewBounds: CalradiaViewBounds
+) {
     // Bound village feeder dirt tracks
-    settlements.forEach { s ->
-        val parent = s.boundTownId?.let { byId[it] } ?: return@forEach
+    for (s in settlements) {
+        val parent = s.boundTownId?.let { settlementById[it] } ?: continue
+        if (!viewBounds.intersectsSegment(parent.x, parent.y, s.x, s.y)) continue
         drawLine(
             color = Color(0xFF6B583B).copy(alpha = 0.55f),
             start = Offset(parent.x, parent.y),
             end = Offset(s.x, s.y),
             strokeWidth = 3f,
-            pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))
+            pathEffect = geometry.dashFeeder
         )
     }
 
-    // Major cobbled imperial roads from CalradiaNavGraph
-    val nodeById = CalradiaNavGraph.roadNodes.associateBy { it.id }
-    CalradiaNavGraph.roadEdges.forEach { edge ->
-        if (edge.isBridge) return@forEach
-        val a = nodeById[edge.a] ?: return@forEach
-        val b = nodeById[edge.b] ?: return@forEach
-        // Outer earth shoulder
+    // Major cobbled imperial roads from CalradiaNavGraph (cached + culled)
+    for ((start, end) in geometry.imperialRoadSegments) {
+        if (!viewBounds.intersectsSegment(start.x, start.y, end.x, end.y)) continue
         drawLine(
             color = Color(0xFF473723).copy(alpha = 0.72f),
-            start = Offset(a.x, a.y),
-            end = Offset(b.x, b.y),
+            start = start,
+            end = end,
             strokeWidth = 9f,
             cap = StrokeCap.Round
         )
-        // Cobbled stone inner roadbed
         drawLine(
             color = Color(0xFFC2A87A).copy(alpha = 0.78f),
-            start = Offset(a.x, a.y),
-            end = Offset(b.x, b.y),
+            start = start,
+            end = end,
             strokeWidth = 4.6f,
             cap = StrokeCap.Round
         )
     }
 }
 
-fun DrawScope.drawCalradiaBridges() {
-    CalradiaNavGraph.bridges.forEach { br ->
-        val dx = br.x2 - br.x1
-        val dy = br.y2 - br.y1
-        val len = hypot(dx, dy).coerceAtLeast(1f)
-        val nx = -dy / len
-        val ny = dx / len
-        val halfSpan = 14f
-
-        // Water wake shadow beneath causeway/bridge
+fun DrawScope.drawCalradiaBridges(
+    geometry: CalradiaStaticGeometry,
+    viewBounds: CalradiaViewBounds
+) {
+    for (br in geometry.bridgeGeometries) {
+        if (!viewBounds.intersectsSegment(br.p1.x, br.p1.y, br.p2.x, br.p2.y, 80f)) continue
         drawLine(
             color = ObsidianNight.copy(alpha = 0.55f),
-            start = Offset(br.x1, br.y1),
-            end = Offset(br.x2, br.y2),
+            start = br.p1,
+            end = br.p2,
             strokeWidth = 28f,
             cap = StrokeCap.Butt
         )
-        // Timber / Cobble bridge deck
         drawLine(
             color = Color(0xFF9C7B52),
-            start = Offset(br.x1, br.y1),
-            end = Offset(br.x2, br.y2),
+            start = br.p1,
+            end = br.p2,
             strokeWidth = 18f,
             cap = StrokeCap.Butt
         )
-        // Stone parapet rails on both edges
         drawLine(
             color = Color(0xFFD2C7B4),
-            start = Offset(br.x1 + nx * halfSpan, br.y1 + ny * halfSpan),
-            end = Offset(br.x2 + nx * halfSpan, br.y2 + ny * halfSpan),
+            start = br.rail1Start,
+            end = br.rail1End,
             strokeWidth = 4.5f,
             cap = StrokeCap.Round
         )
         drawLine(
             color = Color(0xFFD2C7B4),
-            start = Offset(br.x1 - nx * halfSpan, br.y1 - ny * halfSpan),
-            end = Offset(br.x2 - nx * halfSpan, br.y2 - ny * halfSpan),
+            start = br.rail2Start,
+            end = br.rail2End,
             strokeWidth = 4.5f,
             cap = StrokeCap.Round
         )
-        // Masonry stone piers every ~45px
-        val pierCount = (len / 45f).toInt().coerceAtLeast(2)
-        for (k in 0..pierCount) {
-            val t = k.toFloat() / pierCount
-            val px = br.x1 + dx * t
-            val py = br.y1 + dy * t
-            drawCircle(color = Color(0xFF8C8479), radius = 7.5f, center = Offset(px + nx * halfSpan, py + ny * halfSpan))
-            drawCircle(color = Color(0xFF8C8479), radius = 7.5f, center = Offset(px - nx * halfSpan, py - ny * halfSpan))
+        for (pier in br.piers) {
+            drawCircle(color = Color(0xFF8C8479), radius = 7.5f, center = pier)
+        }
+    }
+}
+
+private fun DrawScope.drawMapSprite(
+    image: ImageBitmap,
+    cx: Float,
+    cy: Float,
+    targetWidth: Float,
+    verticalAnchor: Float = 0.55f,
+    faceRight: Boolean = true
+) {
+    val aspect = image.height.toFloat() / image.width.coerceAtLeast(1)
+    val w = targetWidth
+    val h = targetWidth * aspect
+    if (faceRight) {
+        drawImage(
+            image = image,
+            dstOffset = IntOffset((cx - w / 2f).roundToInt(), (cy - h * verticalAnchor).roundToInt()),
+            dstSize = IntSize(w.roundToInt(), h.roundToInt()),
+            filterQuality = FilterQuality.Medium
+        )
+    } else {
+        withTransform({
+            translate(left = cx, top = cy - h * verticalAnchor + h / 2f)
+            scale(scaleX = -1f, scaleY = 1f, pivot = Offset.Zero)
+        }) {
+            drawImage(
+                image = image,
+                dstOffset = IntOffset((-w / 2f).roundToInt(), (-h / 2f).roundToInt()),
+                dstSize = IntSize(w.roundToInt(), h.roundToInt()),
+                filterQuality = FilterQuality.Medium
+            )
         }
     }
 }
 
 fun DrawScope.drawCalradiaSettlements(
-    settlements: List<Settlement>,
-    factions: List<Faction>,
+    geometry: CalradiaStaticGeometry,
+    labelCache: CalradiaLabelCache,
+    atlas: GameSpriteAtlas,
+    orderedSettlements: List<Settlement>,
+    factionColors: Map<String, Color>,
     textMeasurer: TextMeasurer,
-    zoom: Float
+    zoom: Float,
+    viewBounds: CalradiaViewBounds
 ) {
-    val factionColors = factions.associate { it.id to Color(it.colorHex) }
+    val labelScale = (1f / zoom.pow(0.45f)).coerceIn(0.42f, 1.35f)
+    val scratch = geometry.scratchPath
 
-    val ordered = settlements.sortedBy {
-        when (it.type) {
-            SettlementType.VILLAGE -> 0
-            SettlementType.CASTLE -> 1
-            SettlementType.TOWN -> 2
-        }
-    }
-
-    ordered.forEach { s ->
+    for (s in orderedSettlements) {
+        if (!viewBounds.contains(s.x, s.y, 100f)) continue
         val facColor = factionColors[s.factionId] ?: Color(0xFF888888)
         val radius = when (s.type) {
-            SettlementType.TOWN -> 23f
-            SettlementType.CASTLE -> 15f
-            SettlementType.VILLAGE -> 8.5f
+            SettlementType.TOWN -> 26f
+            SettlementType.CASTLE -> 18f
+            SettlementType.VILLAGE -> 11f
         }
 
         if (s.isUnderSiege) {
-            drawCircle(color = CrimsonBanner.copy(alpha = 0.55f), radius = radius + 14f, center = Offset(s.x, s.y))
+            drawCircle(color = CrimsonBanner.copy(alpha = 0.50f), radius = radius + 16f, center = Offset(s.x, s.y))
         }
         if (s.ownedByPlayer) {
-            drawCircle(color = BurnishedGold, radius = radius + 7f, center = Offset(s.x, s.y), style = Stroke(width = 3.2f))
+            drawCircle(color = BurnishedGold, radius = radius + 10f, center = Offset(s.x, s.y), style = Stroke(width = 3.2f))
         }
+
+        // Ground shadow + Faction heraldic base medallion
+        drawOval(
+            color = ObsidianNight.copy(alpha = 0.48f),
+            topLeft = Offset(s.x - radius * 1.1f, s.y - radius * 0.1f),
+            size = Size(radius * 2.2f, radius * 0.9f)
+        )
 
         when (s.type) {
             SettlementType.TOWN -> {
-                // Detailed medieval walled city sprite
-                drawCircle(color = ObsidianNight.copy(alpha = 0.65f), radius = radius + 4f, center = Offset(s.x + 3f, s.y + 4f))
-                // Stone curtain wall octagon/square
-                drawRoundRect(
-                    color = Color(0xFF857D70),
-                    topLeft = Offset(s.x - 18f, s.y - 16f),
-                    size = Size(36f, 32f),
-                    cornerRadius = CornerRadius(4f, 4f)
+                drawMapSprite(atlas.townCitadel, s.x, s.y + 4f, targetWidth = 74f, verticalAnchor = 0.62f)
+                val bannerPri = if (s.ownedByPlayer) factionColors["__player_primary"] ?: facColor else facColor
+                val bannerSec = if (s.ownedByPlayer) factionColors["__player_secondary"] ?: PaleGold else PaleGold
+                val bannerSig = if (s.ownedByPlayer) s.culture.sigil else s.culture.sigil
+                drawClanHeraldicBanner(
+                    scratch = scratch,
+                    poleBaseX = s.x,
+                    poleBottomY = s.y - 34f,
+                    flagW = 20f,
+                    flagH = 14f,
+                    primaryColor = bannerPri,
+                    secondaryColor = bannerSec,
+                    sigil = bannerSig,
+                    flutter = 0f
                 )
-                drawRoundRect(
-                    color = ObsidianNight,
-                    topLeft = Offset(s.x - 18f, s.y - 16f),
-                    size = Size(36f, 32f),
-                    cornerRadius = CornerRadius(4f, 4f),
-                    style = Stroke(width = 2.5f)
-                )
-                // Four corner bastion towers with colored slate roofs
-                listOf(-17f to -15f, 17f to -15f, -17f to 15f, 17f to 15f).forEach { (ox, oy) ->
-                    drawCircle(color = ObsidianNight, radius = 6.5f, center = Offset(s.x + ox, s.y + oy))
-                    drawCircle(color = facColor, radius = 4.8f, center = Offset(s.x + ox, s.y + oy))
-                }
-                // Central citadel keep + pitched roof
-                drawRect(color = Color(0xFF474139), topLeft = Offset(s.x - 8f, s.y - 9f), size = Size(16f, 18f))
-                val keepRoof = Path().apply {
-                    moveTo(s.x, s.y - 16f); lineTo(s.x + 10f, s.y - 6f); lineTo(s.x - 10f, s.y - 6f); close()
-                }
-                drawPath(keepRoof, color = facColor)
-                drawPath(keepRoof, color = PaleGold.copy(alpha = 0.8f), style = Stroke(width = 1.4f))
-                // Waving Faction Heraldic Banner above keep
-                drawLine(color = WarmParchment, start = Offset(s.x, s.y - 15f), end = Offset(s.x, s.y - 31f), strokeWidth = 2.2f)
-                val flag = Path().apply {
-                    moveTo(s.x, s.y - 31f); lineTo(s.x + 14f, s.y - 26f); lineTo(s.x, s.y - 21f); close()
-                }
-                drawPath(flag, color = facColor)
-                drawPath(flag, color = PaleGold, style = Stroke(width = 1.2f))
             }
             SettlementType.CASTLE -> {
-                // Stone castle keep sprite
-                drawRect(color = ObsidianNight.copy(alpha = 0.55f), topLeft = Offset(s.x - 11f, s.y - 9f), size = Size(26f, 22f))
-                drawRect(color = Color(0xFF7D766B), topLeft = Offset(s.x - 12f, s.y - 11f), size = Size(24f, 22f))
-                drawRect(color = ObsidianNight, topLeft = Offset(s.x - 12f, s.y - 11f), size = Size(24f, 22f), style = Stroke(width = 2.2f))
-                // Crenellation battlements
-                drawRect(color = facColor, topLeft = Offset(s.x - 7f, s.y - 6f), size = Size(14f, 12f))
-                drawLine(color = WarmParchment, start = Offset(s.x, s.y - 10f), end = Offset(s.x, s.y - 23f), strokeWidth = 1.8f)
-                val flag = Path().apply {
-                    moveTo(s.x, s.y - 23f); lineTo(s.x + 10f, s.y - 19f); lineTo(s.x, s.y - 15f); close()
-                }
-                drawPath(flag, color = facColor)
+                drawMapSprite(atlas.castleKeep, s.x, s.y + 3f, targetWidth = 54f, verticalAnchor = 0.62f)
+                val bannerPri = if (s.ownedByPlayer) factionColors["__player_primary"] ?: facColor else facColor
+                val bannerSec = if (s.ownedByPlayer) factionColors["__player_secondary"] ?: PaleGold else PaleGold
+                drawClanHeraldicBanner(
+                    scratch = scratch,
+                    poleBaseX = s.x,
+                    poleBottomY = s.y - 24f,
+                    flagW = 16f,
+                    flagH = 11f,
+                    primaryColor = bannerPri,
+                    secondaryColor = bannerSec,
+                    sigil = s.culture.sigil,
+                    flutter = 0f
+                )
             }
             SettlementType.VILLAGE -> {
-                // Cluster of 2 timber cottages with pitched thatch roofs
-                drawCircle(color = facColor.copy(alpha = 0.55f), radius = 10f, center = Offset(s.x, s.y))
-                listOf(-4f to 1f, 4f to -2f).forEach { (ox, oy) ->
-                    drawRect(color = Color(0xFF6A4E33), topLeft = Offset(s.x + ox - 4f, s.y + oy - 2f), size = Size(8f, 6f))
-                    val roof = Path().apply {
-                        moveTo(s.x + ox, s.y + oy - 7f)
-                        lineTo(s.x + ox + 5f, s.y + oy - 1f)
-                        lineTo(s.x + ox - 5f, s.y + oy - 1f)
-                        close()
-                    }
-                    drawPath(roof, color = Color(0xFFC29B52))
-                }
+                drawCircle(color = facColor.copy(alpha = 0.35f), radius = 14f, center = Offset(s.x, s.y + 2f))
+                drawMapSprite(atlas.villageCluster, s.x, s.y + 2f, targetWidth = 36f, verticalAnchor = 0.58f)
             }
         }
 
         val showLabel = when (s.type) {
-            SettlementType.TOWN -> true
-            SettlementType.CASTLE -> zoom >= 0.42f
-            SettlementType.VILLAGE -> zoom >= 0.80f
+            SettlementType.TOWN -> zoom >= 0.45f
+            SettlementType.CASTLE -> zoom >= 0.90f
+            SettlementType.VILLAGE -> zoom >= 1.55f
         }
         if (showLabel) {
-            val labelText = if (s.isUnderSiege) "${s.name} [SIEGE]" else s.name
-            val measured = textMeasurer.measure(
-                text = labelText,
-                style = TextStyle(
-                    color = when (s.type) {
-                        SettlementType.TOWN -> PaleGold
-                        SettlementType.CASTLE -> WarmParchment
-                        SettlementType.VILLAGE -> AgedScroll
-                    },
-                    fontSize = when (s.type) {
-                        SettlementType.TOWN -> 13.sp
-                        SettlementType.CASTLE -> 11.sp
-                        SettlementType.VILLAGE -> 10.sp
-                    },
-                    fontWeight = if (s.type == SettlementType.TOWN) FontWeight.Bold else FontWeight.Medium
-                )
-            )
+            val measured = labelCache.getSettlementLayout(s, labelScale, textMeasurer)
             val tx = s.x - measured.size.width / 2f
-            val ty = s.y + radius + 5f
-            if (s.type == SettlementType.TOWN || s.isUnderSiege) {
+            val ty = s.y + radius + 5f * labelScale
+            if (s.type == SettlementType.TOWN || s.isUnderSiege || zoom >= 1.1f) {
                 drawRoundRect(
-                    color = ObsidianNight.copy(alpha = 0.76f),
-                    topLeft = Offset(tx - 5f, ty - 1f),
-                    size = Size(measured.size.width + 10f, measured.size.height + 2f),
-                    cornerRadius = CornerRadius(5f, 5f)
+                    color = ObsidianNight.copy(alpha = 0.80f),
+                    topLeft = Offset(tx - 4f * labelScale, ty - 1f),
+                    size = Size(measured.size.width + 8f * labelScale, measured.size.height + 2f),
+                    cornerRadius = CornerRadius(4f * labelScale, 4f * labelScale)
                 )
             }
             drawText(textLayoutResult = measured, topLeft = Offset(tx, ty))
@@ -470,157 +645,443 @@ fun DrawScope.drawCalradiaSettlements(
     }
 }
 
+private fun DrawScope.drawSpinningHorseHoofArcs(
+    cx: Float,
+    cy: Float,
+    spinDeg: Float,
+    halfSpread: Float = 8.5f,
+    hoofColor: Color = WarmParchment.copy(alpha = 0.72f)
+) {
+    // Rotating circular stride wheels under fore & hind legs (level horizontal gallop, zero vertical bounce)
+    val wheelR = 4.6f
+    val centers = listOf(cx - halfSpread, cx + halfSpread)
+    centers.forEachIndexed { idx, lx ->
+        val angle = (spinDeg + idx * 140f) % 360f
+        drawArc(
+            color = hoofColor,
+            startAngle = angle,
+            sweepAngle = 125f,
+            useCenter = false,
+            topLeft = Offset(lx - wheelR, cy - wheelR),
+            size = Size(wheelR * 2f, wheelR * 2f),
+            style = Stroke(width = 2.0f)
+        )
+        drawArc(
+            color = PaleGold.copy(alpha = 0.45f),
+            startAngle = (angle + 180f) % 360f,
+            sweepAngle = 95f,
+            useCenter = false,
+            topLeft = Offset(lx - wheelR * 0.78f, cy - wheelR * 0.78f),
+            size = Size(wheelR * 1.56f, wheelR * 1.56f),
+            style = Stroke(width = 1.4f)
+        )
+    }
+}
+
+private fun DrawScope.drawClanHeraldicBanner(
+    scratch: Path,
+    poleBaseX: Float,
+    poleBottomY: Float,
+    flagW: Float,
+    flagH: Float,
+    primaryColor: Color,
+    secondaryColor: Color,
+    sigil: BannerSigil,
+    flutter: Float
+) {
+    val poleTopY = poleBottomY - flagH - 10f
+    drawLine(color = PaleGold, start = Offset(poleBaseX, poleBottomY), end = Offset(poleBaseX, poleTopY), strokeWidth = 2.2f)
+    // Two-tone Swallowtail/Gonfalon Clan Banner
+    scratch.reset()
+    scratch.moveTo(poleBaseX, poleTopY)
+    scratch.lineTo(poleBaseX + flagW, poleTopY + flagH * 0.25f + flutter)
+    scratch.lineTo(poleBaseX + flagW * 0.84f, poleTopY + flagH * 0.52f + flutter)
+    scratch.lineTo(poleBaseX + flagW, poleTopY + flagH * 0.82f + flutter)
+    scratch.lineTo(poleBaseX, poleTopY + flagH)
+    scratch.close()
+    drawPath(scratch, color = primaryColor)
+
+    // Secondary heraldic half/chevron band
+    scratch.reset()
+    scratch.moveTo(poleBaseX, poleTopY + flagH * 0.50f)
+    scratch.lineTo(poleBaseX + flagW * 0.84f, poleTopY + flagH * 0.52f + flutter)
+    scratch.lineTo(poleBaseX + flagW, poleTopY + flagH * 0.82f + flutter)
+    scratch.lineTo(poleBaseX, poleTopY + flagH)
+    scratch.close()
+    drawPath(scratch, color = secondaryColor)
+
+    // Re-trace border in gold
+    scratch.reset()
+    scratch.moveTo(poleBaseX, poleTopY)
+    scratch.lineTo(poleBaseX + flagW, poleTopY + flagH * 0.25f + flutter)
+    scratch.lineTo(poleBaseX + flagW * 0.84f, poleTopY + flagH * 0.52f + flutter)
+    scratch.lineTo(poleBaseX + flagW, poleTopY + flagH * 0.82f + flutter)
+    scratch.lineTo(poleBaseX, poleTopY + flagH)
+    scratch.close()
+    drawPath(scratch, color = PaleGold, style = Stroke(width = 1.3f))
+
+    // Sigil charge inside flag
+    val cx = poleBaseX + flagW * 0.38f
+    val cy = poleTopY + flagH * 0.50f + flutter * 0.35f
+    val r = (flagH * 0.23f).coerceAtLeast(2.2f)
+    val emblemColor = Color.White.copy(alpha = 0.92f)
+    when (sigil) {
+        BannerSigil.CROWN -> {
+            scratch.reset()
+            scratch.moveTo(cx - r, cy + r * 0.6f)
+            scratch.lineTo(cx - r, cy - r * 0.6f)
+            scratch.lineTo(cx, cy)
+            scratch.lineTo(cx + r, cy - r * 0.6f)
+            scratch.lineTo(cx + r, cy + r * 0.6f)
+            scratch.close()
+            drawPath(scratch, color = emblemColor)
+        }
+        BannerSigil.LION -> drawCircle(color = emblemColor, radius = r, center = Offset(cx, cy))
+        BannerSigil.DRAGON -> {
+            scratch.reset()
+            scratch.moveTo(cx, cy - r)
+            scratch.lineTo(cx + r, cy)
+            scratch.lineTo(cx, cy + r)
+            scratch.lineTo(cx - r, cy)
+            scratch.close()
+            drawPath(scratch, color = emblemColor)
+        }
+        BannerSigil.AXE -> {
+            drawLine(emblemColor, Offset(cx - r, cy - r), Offset(cx + r, cy + r), strokeWidth = 1.4f)
+            drawLine(emblemColor, Offset(cx + r, cy - r), Offset(cx - r, cy + r), strokeWidth = 1.4f)
+        }
+        BannerSigil.CRESCENT -> {
+            drawCircle(color = emblemColor, radius = r, center = Offset(cx, cy))
+            drawCircle(color = primaryColor, radius = r * 0.72f, center = Offset(cx + r * 0.35f, cy - r * 0.1f))
+        }
+        BannerSigil.STAG -> {
+            drawLine(emblemColor, Offset(cx, cy + r), Offset(cx, cy - r * 0.5f), strokeWidth = 1.4f)
+            drawLine(emblemColor, Offset(cx, cy), Offset(cx - r, cy - r), strokeWidth = 1.2f)
+            drawLine(emblemColor, Offset(cx, cy), Offset(cx + r, cy - r), strokeWidth = 1.2f)
+        }
+    }
+}
+
 fun DrawScope.drawCalradiaWorldParties(
+    geometry: CalradiaStaticGeometry,
+    labelCache: CalradiaLabelCache,
+    atlas: GameSpriteAtlas,
     parties: List<WorldParty>,
-    factions: List<Faction>,
+    factionColors: Map<String, Color>,
     day: Int,
     textMeasurer: TextMeasurer,
-    zoom: Float
+    zoom: Float,
+    viewBounds: CalradiaViewBounds,
+    hourOfDay: Float = 12f,
+    playerBannerColor: Color = BurnishedGold,
+    playerSecondaryColor: Color = Color(0xFFD7AF5AL),
+    playerSigil: BannerSigil = BannerSigil.CROWN
 ) {
-    val factionColors = factions.associate { it.id to Color(it.colorHex) }
-    parties.forEach { p ->
-        if (p.defeatedUntilDay > day || p.totalHealthy <= 0) return@forEach
+    val labelScale = (1f / zoom.pow(0.45f)).coerceIn(0.42f, 1.35f)
+    val scratch = geometry.scratchPath
+    val phase = hourOfDay * 16f
+
+    for (p in parties) {
+        if (p.defeatedUntilDay > day || p.totalHealthy <= 0) continue
+        if (!viewBounds.contains(p.x, p.y, 75f)) continue
+
         val color = when (p.type) {
             WorldPartyType.BANDIT -> CrimsonBanner
             WorldPartyType.CARAVAN -> AmberTorch
-            WorldPartyType.LORD, WorldPartyType.COMMANDER -> factionColors[p.factionId] ?: BurnishedGold
+            WorldPartyType.COMMANDER -> playerBannerColor
+            WorldPartyType.LORD -> factionColors[p.factionId] ?: BurnishedGold
         }
+        val faceRight = p.targetX >= p.x
+        val pMoving = hypot(p.targetX - p.x, p.targetY - p.y) > 4f
+        val partySpinDeg = ((phase * 42f + p.x * 3f) % 360f) * (if (faceRight) 1f else -1f)
 
-        // Shadow base
-        drawOval(color = ObsidianNight.copy(alpha = 0.5f), topLeft = Offset(p.x - 13f, p.y + 4f), size = Size(26f, 10f))
+        drawOval(color = ObsidianNight.copy(alpha = 0.50f), topLeft = Offset(p.x - 16f, p.y + 3f), size = Size(32f, 11f))
 
         when (p.type) {
             WorldPartyType.CARAVAN -> {
-                // Covered wooden merchant wagon with wheels
-                drawRect(color = Color(0xFF5A3921), topLeft = Offset(p.x - 12f, p.y - 3f), size = Size(24f, 8f))
-                drawRoundRect(
-                    color = WarmParchment,
-                    topLeft = Offset(p.x - 10f, p.y - 12f),
-                    size = Size(20f, 10f),
-                    cornerRadius = CornerRadius(5f, 5f)
-                )
-                drawRoundRect(
-                    color = color,
-                    topLeft = Offset(p.x - 10f, p.y - 12f),
-                    size = Size(20f, 10f),
-                    cornerRadius = CornerRadius(5f, 5f),
-                    style = Stroke(width = 2f)
-                )
-                drawCircle(color = Color(0xFF3E2614), radius = 4f, center = Offset(p.x - 7f, p.y + 6f))
-                drawCircle(color = Color(0xFF3E2614), radius = 4f, center = Offset(p.x + 7f, p.y + 6f))
+                if (p.isPlayerCaravan) {
+                    drawCircle(color = ForestEmerald.copy(alpha = 0.35f), radius = 21f, center = Offset(p.x, p.y))
+                    drawCircle(color = BurnishedGold, radius = 21f, center = Offset(p.x, p.y), style = Stroke(width = 2.2f))
+                }
+                if (pMoving) drawSpinningHorseHoofArcs(p.x, p.y + 5f, partySpinDeg, halfSpread = 9f)
+                drawMapSprite(atlas.caravanWagon, p.x, p.y + 4f, targetWidth = 46f, verticalAnchor = 0.68f, faceRight = faceRight)
+                if (p.isPlayerCaravan) {
+                    drawClanHeraldicBanner(scratch, p.x - 8f, p.y - 10f, 14f, 10f, playerBannerColor, playerSecondaryColor, playerSigil, sin(phase * 0.6f) * 1.5f)
+                }
             }
             WorldPartyType.BANDIT -> {
-                // Hooded marauder sprites with spear/axe
-                drawCircle(color = ObsidianNight, radius = 12f, center = Offset(p.x, p.y))
-                drawCircle(color = Color(0xFF542020), radius = 9.5f, center = Offset(p.x, p.y))
-                // Hood + spear
-                drawLine(color = Color(0xFF9C8E7A), start = Offset(p.x + 6f, p.y + 7f), end = Offset(p.x + 11f, p.y - 15f), strokeWidth = 2.2f)
-                drawCircle(color = CrimsonBanner, radius = 5f, center = Offset(p.x, p.y - 6f))
+                drawOval(
+                    color = CrimsonBanner.copy(alpha = 0.45f),
+                    topLeft = Offset(p.x - 15f, p.y - 4f),
+                    size = Size(30f, 14f),
+                    style = Stroke(width = 2.0f)
+                )
+                drawMapSprite(atlas.banditRaider, p.x, p.y + 3f, targetWidth = 34f, verticalAnchor = 0.72f, faceRight = faceRight)
             }
             WorldPartyType.LORD, WorldPartyType.COMMANDER -> {
-                // Mounted knight miniature with horse + shield + waving banner
                 if (p.type == WorldPartyType.COMMANDER) {
-                    drawCircle(color = ForestEmerald.copy(alpha = 0.45f), radius = 20f, center = Offset(p.x, p.y))
+                    drawCircle(color = ForestEmerald.copy(alpha = 0.42f), radius = 22f, center = Offset(p.x, p.y))
+                } else {
+                    drawOval(
+                        color = color.copy(alpha = 0.78f),
+                        topLeft = Offset(p.x - 17f, p.y - 4f),
+                        size = Size(34f, 15f),
+                        style = Stroke(width = 2.0f)
+                    )
                 }
-                // Warhorse silhouette + barding
-                drawOval(color = Color(0xFF472E1B), topLeft = Offset(p.x - 14f, p.y - 4f), size = Size(28f, 13f))
-                drawOval(color = color, topLeft = Offset(p.x - 10f, p.y - 4f), size = Size(20f, 11f))
-                // Armored knight torso & helm
-                drawCircle(color = ObsidianNight, radius = 8.5f, center = Offset(p.x, p.y - 5f))
-                drawCircle(color = color, radius = 6.5f, center = Offset(p.x, p.y - 5f))
-                drawCircle(color = Color(0xFFC8CDD0), radius = 4.2f, center = Offset(p.x, p.y - 11f))
-                // Raised lance + heraldic pennant
-                drawLine(color = PaleGold, start = Offset(p.x + 9f, p.y + 5f), end = Offset(p.x + 9f, p.y - 25f), strokeWidth = 2.2f)
-                val pennant = Path().apply {
-                    moveTo(p.x + 9f, p.y - 25f)
-                    lineTo(p.x + 22f, p.y - 20f)
-                    lineTo(p.x + 9f, p.y - 15f)
-                    close()
+                if (pMoving) drawSpinningHorseHoofArcs(p.x, p.y + 4f, partySpinDeg, halfSpread = 8.5f)
+                drawMapSprite(atlas.cavalryKnight, p.x, p.y + 3f, targetWidth = 42f, verticalAnchor = 0.70f, faceRight = faceRight)
+
+                val clanSigil = if (p.type == WorldPartyType.COMMANDER) {
+                    playerSigil
+                } else {
+                    p.homeCulture?.sigil ?: BannerSigil.entries[kotlin.math.abs(p.id.hashCode()) % BannerSigil.entries.size]
                 }
-                drawPath(pennant, color = color)
-                drawPath(pennant, color = if (p.type == WorldPartyType.COMMANDER) ForestEmerald else PaleGold, style = Stroke(width = 1.4f))
+                val secTrim = if (p.type == WorldPartyType.COMMANDER) {
+                    playerSecondaryColor
+                } else {
+                    val altColors = listOf(Color(0xFFD7AF5A), Color(0xFF1E2D3D), Color(0xFFF3E6C9), Color(0xFF8C3B2B), Color(0xFF2D6A4F))
+                    altColors[kotlin.math.abs(p.id.hashCode()) % altColors.size]
+                }
+                drawClanHeraldicBanner(
+                    scratch = scratch,
+                    poleBaseX = p.x + 8f,
+                    poleBottomY = p.y - 12f,
+                    flagW = 17f,
+                    flagH = 12f,
+                    primaryColor = color,
+                    secondaryColor = secTrim,
+                    sigil = clanSigil,
+                    flutter = sin(phase * 0.65f + p.x * 0.04f) * 1.8f
+                )
             }
         }
 
-        // Animated Real-Time Clash Sparks when AI parties fight on the map!
         if (p.clashAnimTicks > 0) {
-            drawCircle(color = CrimsonBanner.copy(alpha = 0.45f), radius = 24f, center = Offset(p.x, p.y), style = Stroke(width = 3f))
-            drawLine(color = PaleGold, start = Offset(p.x - 13f, p.y - 13f), end = Offset(p.x + 13f, p.y + 13f), strokeWidth = 3f)
-            drawLine(color = PaleGold, start = Offset(p.x + 13f, p.y - 13f), end = Offset(p.x - 13f, p.y + 13f), strokeWidth = 3f)
+            drawCircle(color = CrimsonBanner.copy(alpha = 0.45f), radius = 26f, center = Offset(p.x, p.y), style = Stroke(width = 3f))
+            drawLine(color = PaleGold, start = Offset(p.x - 14f, p.y - 14f), end = Offset(p.x + 14f, p.y + 14f), strokeWidth = 3f)
+            drawLine(color = PaleGold, start = Offset(p.x + 14f, p.y - 14f), end = Offset(p.x - 14f, p.y + 14f), strokeWidth = 3f)
         }
 
-        if (zoom >= 0.36f) {
+        val showPartyLabel = p.clashAnimTicks > 0 && zoom >= 0.55f || zoom >= 0.72f
+        if (showPartyLabel) {
             val badgeText = when {
                 p.clashAnimTicks > 0 -> "CLASH! ${p.totalHealthy}"
-                p.type == WorldPartyType.COMMANDER -> "Cmd (${p.totalHealthy})"
-                p.type == WorldPartyType.CARAVAN && zoom >= 0.70f -> "Caravan (${p.totalHealthy})"
+                zoom >= 1.35f && p.isPlayerCaravan -> "My Caravan (${p.totalHealthy})"
+                zoom >= 1.35f -> "${p.name} (${p.totalHealthy})"
+                p.type == WorldPartyType.COMMANDER -> "Cmd ${p.totalHealthy}"
+                p.isPlayerCaravan -> "Caravan ${p.totalHealthy}"
                 else -> "${p.totalHealthy}"
             }
-            val badge = textMeasurer.measure(
-                text = badgeText,
-                style = TextStyle(
-                    color = if (p.clashAnimTicks > 0) AmberTorch else WarmParchment,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold
-                )
+            val badgeColor = when {
+                p.clashAnimTicks > 0 -> AmberTorch
+                p.isPlayerCaravan -> ForestEmerald
+                else -> WarmParchment
+            }
+            val badgeKey = "${p.id}_${badgeText}_${badgeColor.value}"
+            val badge = labelCache.getPartyBadgeLayout(badgeKey, badgeText, badgeColor, labelScale, textMeasurer)
+            val bx = p.x - badge.size.width / 2f
+            val by = p.y - 28f - badge.size.height
+            drawRoundRect(
+                color = ObsidianNight.copy(alpha = 0.76f),
+                topLeft = Offset(bx - 3f * labelScale, by - 1f),
+                size = Size(badge.size.width + 6f * labelScale, badge.size.height + 2f),
+                cornerRadius = CornerRadius(3f * labelScale, 3f * labelScale)
             )
-            drawText(badge, topLeft = Offset(p.x - badge.size.width / 2f, p.y - 24f - badge.size.height))
+            drawText(badge, topLeft = Offset(bx, by))
         }
     }
 }
 
 fun DrawScope.drawPlayerWarbandMarker(
+    geometry: CalradiaStaticGeometry,
+    labelCache: CalradiaLabelCache,
+    atlas: GameSpriteAtlas,
     campaign: CampaignState,
-    textMeasurer: TextMeasurer
+    partyTotal: Int,
+    escortFormations: List<TroopFormation>,
+    heading: Float,
+    textMeasurer: TextMeasurer,
+    zoom: Float = 1.15f
 ) {
     val px = campaign.playerX
     val py = campaign.playerY
+    val scratch = geometry.scratchPath
 
     // Draw multi-segment road & bridge route waypoints
-    val route = campaign.targetWaypoints.ifEmpty {
-        if (hypot(campaign.targetX - px, campaign.targetY - py) > 12f) listOf(MapWaypoint(campaign.targetX, campaign.targetY))
-        else emptyList()
-    }
+    val route = campaign.targetWaypoints
+    val dx = campaign.targetX - px
+    val dy = campaign.targetY - py
+    val distToTarget = hypot(dx, dy)
     if (route.isNotEmpty()) {
         var prevX = px
         var prevY = py
-        route.forEach { wp ->
+        for (wp in route) {
             drawLine(
                 color = PaleGold.copy(alpha = 0.88f),
                 start = Offset(prevX, prevY),
                 end = Offset(wp.x, wp.y),
                 strokeWidth = 3.8f,
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f))
+                pathEffect = geometry.dashRoute
             )
             prevX = wp.x
             prevY = wp.y
         }
         drawCircle(color = BurnishedGold, radius = 7.5f, center = Offset(prevX, prevY))
+    } else if (distToTarget > 12f) {
+        drawLine(
+            color = PaleGold.copy(alpha = 0.88f),
+            start = Offset(px, py),
+            end = Offset(campaign.targetX, campaign.targetY),
+            strokeWidth = 3.8f,
+            pathEffect = geometry.dashRoute
+        )
+        drawCircle(color = BurnishedGold, radius = 7.5f, center = Offset(campaign.targetX, campaign.targetY))
     }
 
     val bannerColor = Color(campaign.hero.bannerColorHex)
-    drawCircle(color = PaleGold.copy(alpha = 0.28f), radius = 30f, center = Offset(px, py))
-    drawOval(color = ObsidianNight.copy(alpha = 0.65f), topLeft = Offset(px - 16f, py + 5f), size = Size(32f, 12f))
+    val secondaryColor = Color(campaign.hero.bannerSecondaryColorHex)
+    val clanSigil = campaign.clan.bannerSigil ?: campaign.hero.sigil
+    val isMarching = !campaign.isPaused && campaign.waitingInSettlementId == null && distToTarget > 6f
+    val faceRight = cos(heading) >= 0f
+    val backX = -cos(heading)
+    val backY = -sin(heading)
+    val sideX = -backY
+    val sideY = backX
+    val phase = campaign.hourOfDay * 16f
+    val heroSpinDeg = ((phase * 58f) % 360f) * (if (faceRight) 1f else -1f)
 
-    // Warlord barded destrier + armored hero + raised heraldic standard
-    drawOval(color = Color(0xFF422A18), topLeft = Offset(px - 16f, py - 5f), size = Size(32f, 15f))
-    drawOval(color = bannerColor, topLeft = Offset(px - 12f, py - 5f), size = Size(24f, 12f))
-    drawCircle(color = ObsidianNight, radius = 10f, center = Offset(px, py - 6f))
-    drawCircle(color = bannerColor, radius = 8f, center = Offset(px, py - 6f))
-    drawCircle(color = Color(0xFFDDE2E6), radius = 5f, center = Offset(px, py - 13f))
-    drawCircle(color = PaleGold, radius = 5f, center = Offset(px, py - 13f), style = Stroke(width = 1.4f))
-    // Tall Standard Pole
-    drawLine(color = BurnishedGold, start = Offset(px + 10f, py + 5f), end = Offset(px + 10f, py - 32f), strokeWidth = 2.8f)
-    val flag = Path().apply {
-        moveTo(px + 10f, py - 32f); lineTo(px + 28f, py - 26f); lineTo(px + 10f, py - 19f); close()
+    // Real HD Miniature Trailing Escort Army Column (level horizontal movement, spinning hoof arcs when mounted!)
+    val escortCount = (partyTotal / 5).coerceIn(if (partyTotal > 1) 2 else 0, 8)
+    val formSize = escortFormations.size.coerceAtLeast(1)
+
+    for (idx in escortCount - 1 downTo 0) {
+        val rank = idx / 2 + 1
+        val sideSign = if (idx % 2 == 0) -1f else 1f
+        val tx = px + backX * (26f + rank * 16f) + sideX * (sideSign * 12f)
+        val ty = py + backY * (26f + rank * 16f) + sideY * (sideSign * 12f)
+        val form = escortFormations.getOrNull(idx % formSize) ?: TroopFormation.INFANTRY
+
+        drawOval(color = ObsidianNight.copy(alpha = 0.42f), topLeft = Offset(tx - 9f, ty + 1f), size = Size(18f, 7f))
+        val isEscortMounted = form == TroopFormation.CAVALRY || form == TroopFormation.HORSE_ARCHERS
+        if (isMarching && isEscortMounted) {
+            drawSpinningHorseHoofArcs(tx, ty + 3f, heroSpinDeg + idx * 45f, halfSpread = 6f)
+        }
+        val escortSprite = when (form) {
+            TroopFormation.CAVALRY -> atlas.cavalryKnight
+            TroopFormation.HORSE_ARCHERS -> atlas.horseArcher
+            TroopFormation.ARCHERS -> atlas.archerBow
+            TroopFormation.INFANTRY -> atlas.infantrySpear
+        }
+        val escortWidth = if (isEscortMounted) 28f else 22f
+        drawMapSprite(escortSprite, tx, ty, targetWidth = escortWidth, verticalAnchor = 0.72f, faceRight = faceRight)
     }
-    drawPath(flag, color = bannerColor)
-    drawPath(flag, color = PaleGold, style = Stroke(width = 1.6f))
 
-    val count = CampaignEngine.totalHealthySize(campaign.playerTroops)
-    val badge = textMeasurer.measure(
-        text = "${campaign.hero.name} ($count)",
-        style = TextStyle(color = PaleGold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+    if (isMarching) {
+        drawCircle(Color(0xFFBDA987).copy(alpha = 0.25f), radius = 7f, center = Offset(px + backX * 22f, py + backY * 22f + 5f))
+    }
+
+    drawCircle(color = PaleGold.copy(alpha = 0.25f), radius = 32f, center = Offset(px, py))
+    drawOval(color = ObsidianNight.copy(alpha = 0.62f), topLeft = Offset(px - 22f, py + 4f), size = Size(44f, 14f))
+
+    // Level Straight-Forward Horse Movement with Spinning Leg Hoof Motion (zero vertical bobbing!)
+    if (isMarching) {
+        drawSpinningHorseHoofArcs(px, py + 6f, heroSpinDeg, halfSpread = 10f, hoofColor = PaleGold.copy(alpha = 0.85f))
+    }
+    drawMapSprite(atlas.heroWarlord, px, py + 4f, targetWidth = 48f, verticalAnchor = 0.74f, faceRight = faceRight)
+
+    // Custom Two-Tone Clan Heraldic Banner beside Warlord
+    val bannerFlutter = if (isMarching) sin(phase * 0.75f) * 2.2f else 0.8f
+    val poleBaseX = px + (if (faceRight) -10f else 10f)
+    drawClanHeraldicBanner(
+        scratch = scratch,
+        poleBaseX = poleBaseX,
+        poleBottomY = py - 14f,
+        flagW = 20f,
+        flagH = 14f,
+        primaryColor = bannerColor,
+        secondaryColor = secondaryColor,
+        sigil = clanSigil,
+        flutter = bannerFlutter
     )
-    drawText(badge, topLeft = Offset(px - badge.size.width / 2f, py - 35f - badge.size.height))
+
+    if (zoom >= 0.70f) {
+        val labelScale = (1f / zoom.pow(0.45f)).coerceIn(0.42f, 1.35f)
+        val badge = labelCache.getPlayerBadgeLayout(campaign.hero.name, partyTotal, labelScale, textMeasurer)
+        val bx = px - badge.size.width / 2f
+        val by = py - 50f - badge.size.height
+        drawRoundRect(
+            color = ObsidianNight.copy(alpha = 0.78f),
+            topLeft = Offset(bx - 4f * labelScale, by - 1f),
+            size = Size(badge.size.width + 8f * labelScale, badge.size.height + 2f),
+            cornerRadius = CornerRadius(4f * labelScale, 4f * labelScale)
+        )
+        drawText(badge, topLeft = Offset(bx, by))
+    }
+}
+
+fun DrawScope.drawDayNightLightingOverlay(
+    hourOfDay: Float,
+    settlements: List<Settlement>,
+    playerX: Float,
+    playerY: Float,
+    viewBounds: CalradiaViewBounds
+) {
+    val nightAlpha = when {
+        hourOfDay in 7f..18f -> 0f
+        hourOfDay > 18f && hourOfDay <= 20.5f -> ((hourOfDay - 18f) / 2.5f) * 0.35f
+        hourOfDay >= 5f && hourOfDay < 7f -> ((7f - hourOfDay) / 2f) * 0.35f
+        else -> 0.35f
+    }
+    val dawnDuskAlpha = when {
+        hourOfDay in 5.2f..7.2f -> (1f - abs(hourOfDay - 6.2f)) * 0.14f
+        hourOfDay in 17.5f..19.5f -> (1f - abs(hourOfDay - 18.5f)) * 0.15f
+        else -> 0f
+    }.coerceIn(0f, 0.16f)
+
+    if (dawnDuskAlpha > 0.01f) {
+        drawRect(
+            color = Color(0xFFD97828).copy(alpha = dawnDuskAlpha),
+            topLeft = Offset.Zero,
+            size = Size(WorldCatalog.MAP_WIDTH, WorldCatalog.MAP_HEIGHT)
+        )
+    }
+
+    if (nightAlpha > 0.01f) {
+        drawRect(
+            color = Color(0xFF0A1428).copy(alpha = nightAlpha),
+            topLeft = Offset.Zero,
+            size = Size(WorldCatalog.MAP_WIDTH, WorldCatalog.MAP_HEIGHT)
+        )
+        val glowStrength = (nightAlpha / 0.35f).coerceIn(0f, 1f)
+        for (s in settlements) {
+            if (s.type == SettlementType.VILLAGE) continue
+            val r = if (s.type == SettlementType.TOWN) 58f else 36f
+            if (!viewBounds.contains(s.x, s.y, r)) continue
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        AmberTorch.copy(alpha = 0.34f * glowStrength),
+                        Color.Transparent
+                    ),
+                    center = Offset(s.x, s.y),
+                    radius = r
+                ),
+                radius = r,
+                center = Offset(s.x, s.y)
+            )
+        }
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    BurnishedGold.copy(alpha = 0.28f * glowStrength),
+                    Color.Transparent
+                ),
+                center = Offset(playerX, playerY),
+                radius = 52f
+            ),
+            radius = 52f,
+            center = Offset(playerX, playerY)
+        )
+    }
 }

@@ -10,50 +10,127 @@ object WorldCatalog {
     const val MAP_HEIGHT = 2400f
 
     val troops: Map<String, TroopType> = listOf(
-        // AURELIAN EMPIRE
+        // ============================================================
+        // SOUTHERN EMPIRE — Commoner & Vigla Noble Trees
+        // ============================================================
         TroopType("emp_recruit", "Imperial Recruit", CultureId.EMPIRE, 1, TroopFormation.INFANTRY, 68, 12, 8, 92f, 34f, 2, 20, 30, 80, listOf("emp_infantry", "emp_archer"), false, false, false),
-        TroopType("emp_infantry", "Imperial Trained Infantry", CultureId.EMPIRE, 2, TroopFormation.INFANTRY, 88, 17, 16, 90f, 36f, 4, 45, 55, 160, listOf("emp_legionary", "emp_equite"), true, false, false),
-        TroopType("emp_archer", "Imperial Crossbowman", CultureId.EMPIRE, 2, TroopFormation.ARCHERS, 74, 21, 12, 88f, 310f, 4, 50, 60, 170, listOf("emp_palatine"), false, false, true),
-        TroopType("emp_legionary", "Imperial Legionary", CultureId.EMPIRE, 4, TroopFormation.INFANTRY, 128, 28, 30, 88f, 38f, 9, 130, 140, 320, listOf("emp_cataphract"), true, false, false),
-        TroopType("emp_palatine", "Palatine Guard", CultureId.EMPIRE, 4, TroopFormation.ARCHERS, 102, 33, 20, 92f, 360f, 9, 135, 0, 9999, emptyList(), false, false, true),
-        TroopType("emp_equite", "Imperial Equite", CultureId.EMPIRE, 3, TroopFormation.CAVALRY, 118, 25, 22, 168f, 42f, 8, 115, 130, 260, listOf("emp_cataphract"), true, true, false),
-        TroopType("emp_cataphract", "Elite Cataphract", CultureId.EMPIRE, 5, TroopFormation.CAVALRY, 168, 38, 38, 162f, 45f, 15, 250, 0, 9999, emptyList(), true, true, false),
+        TroopType("emp_infantry", "Imperial Infantryman", CultureId.EMPIRE, 2, TroopFormation.INFANTRY, 84, 16, 14, 91f, 36f, 4, 45, 55, 140, listOf("emp_trained_inf"), true, false, false),
+        TroopType("emp_trained_inf", "Imperial Trained Infantryman", CultureId.EMPIRE, 3, TroopFormation.INFANTRY, 102, 22, 21, 90f, 37f, 6, 80, 90, 210, listOf("emp_menavliaton", "emp_legionary"), true, false, false),
+        TroopType("emp_menavliaton", "Imperial Menavliaton", CultureId.EMPIRE, 4, TroopFormation.INFANTRY, 124, 32, 26, 92f, 46f, 9, 125, 130, 280, listOf("emp_elite_menavliaton"), false, false, false),
+        TroopType("emp_elite_menavliaton", "Elite Menavliaton", CultureId.EMPIRE, 5, TroopFormation.INFANTRY, 148, 39, 34, 92f, 48f, 13, 210, 0, 9999, emptyList(), false, false, false),
+        TroopType("emp_legionary", "Imperial Legionary", CultureId.EMPIRE, 5, TroopFormation.INFANTRY, 152, 34, 38, 88f, 38f, 13, 215, 0, 9999, emptyList(), true, false, false),
+        TroopType("emp_archer", "Imperial Archer", CultureId.EMPIRE, 2, TroopFormation.ARCHERS, 74, 20, 12, 90f, 300f, 4, 48, 58, 150, listOf("emp_trained_archer", "emp_crossbowman"), false, false, true),
+        TroopType("emp_trained_archer", "Imperial Trained Archer", CultureId.EMPIRE, 3, TroopFormation.ARCHERS, 88, 26, 16, 91f, 330f, 6, 85, 95, 220, listOf("emp_palatine"), false, false, true),
+        TroopType("emp_palatine", "Imperial Palatine Guard", CultureId.EMPIRE, 5, TroopFormation.ARCHERS, 114, 36, 24, 92f, 370f, 12, 195, 160, 320, listOf("emp_bucellarii"), false, false, true),
+        TroopType("emp_bucellarii", "Imperial Bucellarii", CultureId.EMPIRE, 5, TroopFormation.HORSE_ARCHERS, 128, 35, 26, 170f, 335f, 14, 225, 0, 9999, emptyList(), false, true, true),
+        TroopType("emp_crossbowman", "Imperial Crossbowman", CultureId.EMPIRE, 3, TroopFormation.ARCHERS, 90, 29, 18, 86f, 335f, 7, 90, 110, 240, listOf("emp_sergeant_crossbow"), true, false, true),
+        TroopType("emp_sergeant_crossbow", "Sergeant Crossbowman", CultureId.EMPIRE, 5, TroopFormation.ARCHERS, 120, 38, 28, 86f, 365f, 13, 200, 0, 9999, emptyList(), true, false, true),
+        // Empire Noble Line
+        TroopType("emp_vigla_recruit", "Imperial Vigla Recruit", CultureId.EMPIRE, 2, TroopFormation.INFANTRY, 88, 18, 16, 94f, 38f, 5, 75, 85, 160, listOf("emp_equite"), true, false, false),
+        TroopType("emp_equite", "Imperial Equite", CultureId.EMPIRE, 3, TroopFormation.CAVALRY, 118, 25, 22, 168f, 42f, 8, 115, 130, 250, listOf("emp_heavy_horseman"), true, true, false),
+        TroopType("emp_heavy_horseman", "Imperial Heavy Horseman", CultureId.EMPIRE, 4, TroopFormation.CAVALRY, 144, 32, 30, 166f, 44f, 12, 175, 165, 340, listOf("emp_cataphract"), true, true, false),
+        TroopType("emp_cataphract", "Imperial Cataphract", CultureId.EMPIRE, 5, TroopFormation.CAVALRY, 168, 38, 38, 162f, 45f, 15, 250, 200, 420, listOf("emp_elite_cataphract"), true, true, false),
+        TroopType("emp_elite_cataphract", "Elite Cataphract", CultureId.EMPIRE, 6, TroopFormation.CAVALRY, 194, 45, 45, 164f, 48f, 19, 340, 0, 9999, emptyList(), true, true, false),
 
-        // VLANDIR CROWNLANDS
-        TroopType("vla_levy", "Vlandir Levy", CultureId.VLANDIR, 1, TroopFormation.INFANTRY, 68, 13, 7, 94f, 34f, 2, 20, 30, 80, listOf("vla_footman", "vla_crossbow"), false, false, false),
-        TroopType("vla_footman", "Vlandir Billman", CultureId.VLANDIR, 2, TroopFormation.INFANTRY, 90, 19, 15, 92f, 40f, 4, 48, 60, 160, listOf("vla_sergeant", "vla_squire"), true, false, false),
-        TroopType("vla_crossbow", "Vlandir Sharpshooter", CultureId.VLANDIR, 3, TroopFormation.ARCHERS, 88, 32, 16, 86f, 355f, 7, 95, 0, 9999, emptyList(), true, false, true),
-        TroopType("vla_sergeant", "Vlandir Sergeant", CultureId.VLANDIR, 4, TroopFormation.INFANTRY, 126, 29, 28, 90f, 38f, 9, 130, 0, 9999, emptyList(), true, false, false),
-        TroopType("vla_squire", "Gallant Squire", CultureId.VLANDIR, 3, TroopFormation.CAVALRY, 124, 27, 22, 174f, 44f, 9, 125, 145, 270, listOf("vla_banner_knight"), true, true, false),
-        TroopType("vla_banner_knight", "Vlandir Banner Knight", CultureId.VLANDIR, 5, TroopFormation.CAVALRY, 174, 44, 36, 178f, 46f, 16, 270, 0, 9999, emptyList(), true, true, false),
+        // ============================================================
+        // VLANDIA — Commoner & Squire Noble Trees
+        // ============================================================
+        TroopType("vla_levy", "Vlandian Recruit", CultureId.VLANDIR, 1, TroopFormation.INFANTRY, 68, 13, 7, 94f, 34f, 2, 20, 30, 80, listOf("vla_footman", "vla_levy_crossbow"), false, false, false),
+        TroopType("vla_footman", "Vlandian Footman", CultureId.VLANDIR, 2, TroopFormation.INFANTRY, 86, 18, 14, 92f, 38f, 4, 48, 60, 150, listOf("vla_infantry", "vla_spearman"), true, false, false),
+        TroopType("vla_infantry", "Vlandian Infantry", CultureId.VLANDIR, 3, TroopFormation.INFANTRY, 104, 23, 20, 91f, 38f, 6, 82, 95, 220, listOf("vla_swordsman", "vla_voulgier"), true, false, false),
+        TroopType("vla_swordsman", "Vlandian Swordsman", CultureId.VLANDIR, 4, TroopFormation.INFANTRY, 120, 27, 25, 91f, 38f, 8, 118, 130, 290, listOf("vla_sergeant"), true, false, false),
+        TroopType("vla_sergeant", "Vlandian Sergeant", CultureId.VLANDIR, 5, TroopFormation.INFANTRY, 148, 33, 34, 90f, 38f, 12, 195, 0, 9999, emptyList(), true, false, false),
+        TroopType("vla_spearman", "Vlandian Spearman", CultureId.VLANDIR, 3, TroopFormation.INFANTRY, 106, 24, 21, 90f, 46f, 6, 84, 110, 240, listOf("vla_pikeman"), true, false, false),
+        TroopType("vla_pikeman", "Vlandian Pikeman", CultureId.VLANDIR, 5, TroopFormation.INFANTRY, 138, 35, 30, 89f, 52f, 12, 190, 0, 9999, emptyList(), false, false, false),
+        TroopType("vla_voulgier", "Vlandian Voulgier", CultureId.VLANDIR, 5, TroopFormation.INFANTRY, 136, 41, 26, 94f, 48f, 13, 205, 0, 9999, emptyList(), false, false, false),
+        TroopType("vla_levy_crossbow", "Vlandian Levy Crossbowman", CultureId.VLANDIR, 2, TroopFormation.ARCHERS, 74, 21, 11, 88f, 305f, 4, 48, 65, 160, listOf("vla_hardened_crossbow"), false, false, true),
+        TroopType("vla_hardened_crossbow", "Hardened Crossbowman", CultureId.VLANDIR, 4, TroopFormation.ARCHERS, 96, 29, 18, 86f, 340f, 8, 110, 125, 270, listOf("vla_crossbow"), true, false, true),
+        TroopType("vla_crossbow", "Vlandian Sharpshooter", CultureId.VLANDIR, 5, TroopFormation.ARCHERS, 114, 39, 24, 86f, 375f, 13, 200, 0, 9999, emptyList(), true, false, true),
+        // Vlandia Noble Line
+        TroopType("vla_squire", "Vlandian Squire", CultureId.VLANDIR, 2, TroopFormation.CAVALRY, 98, 22, 18, 166f, 42f, 6, 85, 95, 175, listOf("vla_gallant"), true, true, false),
+        TroopType("vla_gallant", "Vlandian Gallant", CultureId.VLANDIR, 3, TroopFormation.CAVALRY, 124, 28, 23, 174f, 44f, 9, 130, 145, 260, listOf("vla_knight"), true, true, false),
+        TroopType("vla_knight", "Vlandian Knight", CultureId.VLANDIR, 4, TroopFormation.CAVALRY, 148, 35, 30, 176f, 45f, 12, 185, 170, 340, listOf("vla_champion"), true, true, false),
+        TroopType("vla_champion", "Vlandian Champion", CultureId.VLANDIR, 5, TroopFormation.CAVALRY, 168, 41, 35, 178f, 46f, 15, 255, 210, 420, listOf("vla_banner_knight"), true, true, false),
+        TroopType("vla_banner_knight", "Vlandian Banner Knight", CultureId.VLANDIR, 6, TroopFormation.CAVALRY, 196, 48, 42, 180f, 48f, 19, 345, 0, 9999, emptyList(), true, true, false),
 
-        // STYRGJA NORTHMEN
-        TroopType("sty_woodsman", "Styrgjan Woodsman", CultureId.STYRGJA, 1, TroopFormation.INFANTRY, 74, 14, 7, 96f, 34f, 2, 22, 32, 80, listOf("sty_warrior", "sty_skirmisher"), false, false, false),
-        TroopType("sty_warrior", "Styrgjan Shieldbearer", CultureId.STYRGJA, 2, TroopFormation.INFANTRY, 96, 20, 17, 92f, 36f, 4, 52, 65, 165, listOf("sty_huscarl", "sty_berserker"), true, false, false),
-        TroopType("sty_skirmisher", "Northman Hunter", CultureId.STYRGJA, 2, TroopFormation.ARCHERS, 78, 23, 10, 95f, 285f, 4, 46, 65, 165, listOf("sty_raider_cav"), false, false, true),
-        TroopType("sty_berserker", "Ulfhednar Berserker", CultureId.STYRGJA, 4, TroopFormation.INFANTRY, 120, 40, 15, 114f, 38f, 10, 140, 0, 9999, emptyList(), false, false, false),
-        TroopType("sty_huscarl", "Styrgjan Huscarl", CultureId.STYRGJA, 5, TroopFormation.INFANTRY, 158, 36, 36, 90f, 38f, 14, 225, 0, 9999, emptyList(), true, false, false),
-        TroopType("sty_raider_cav", "Druzhinnik Rider", CultureId.STYRGJA, 4, TroopFormation.CAVALRY, 146, 33, 28, 168f, 44f, 12, 185, 0, 9999, emptyList(), true, true, false),
+        // ============================================================
+        // STURGIA — Commoner & Varyag Noble Trees
+        // ============================================================
+        TroopType("sty_woodsman", "Sturgian Recruit", CultureId.STYRGJA, 1, TroopFormation.INFANTRY, 72, 14, 7, 96f, 34f, 2, 22, 32, 80, listOf("sty_warrior", "sty_skirmisher"), false, false, false),
+        TroopType("sty_warrior", "Sturgian Warrior", CultureId.STYRGJA, 2, TroopFormation.INFANTRY, 92, 19, 15, 93f, 36f, 4, 50, 65, 155, listOf("sty_soldier", "sty_brigand"), true, false, false),
+        TroopType("sty_soldier", "Sturgian Soldier", CultureId.STYRGJA, 3, TroopFormation.INFANTRY, 112, 24, 22, 92f, 38f, 6, 86, 100, 225, listOf("sty_spearman", "sty_axeman"), true, false, false),
+        TroopType("sty_spearman", "Sturgian Spearman", CultureId.STYRGJA, 4, TroopFormation.INFANTRY, 134, 29, 29, 90f, 44f, 9, 135, 140, 300, listOf("sty_heavy_spearman"), true, false, false),
+        TroopType("sty_heavy_spearman", "Heavy Spearman", CultureId.STYRGJA, 5, TroopFormation.INFANTRY, 156, 35, 36, 90f, 46f, 13, 215, 0, 9999, emptyList(), true, false, false),
+        TroopType("sty_axeman", "Sturgian Axeman", CultureId.STYRGJA, 4, TroopFormation.INFANTRY, 132, 33, 28, 92f, 38f, 10, 140, 145, 305, listOf("sty_huscarl"), true, false, false),
+        TroopType("sty_huscarl", "Sturgian Heavy Axeman", CultureId.STYRGJA, 5, TroopFormation.INFANTRY, 162, 39, 37, 91f, 39f, 14, 225, 0, 9999, emptyList(), true, false, false),
+        TroopType("sty_brigand", "Sturgian Brigand", CultureId.STYRGJA, 3, TroopFormation.INFANTRY, 102, 28, 14, 104f, 38f, 7, 90, 115, 240, listOf("sty_berserker"), false, false, false),
+        TroopType("sty_berserker", "Heroic Line Breaker", CultureId.STYRGJA, 5, TroopFormation.INFANTRY, 140, 46, 22, 112f, 42f, 14, 215, 0, 9999, emptyList(), false, false, false),
+        TroopType("sty_skirmisher", "Sturgian Woodsman", CultureId.STYRGJA, 2, TroopFormation.ARCHERS, 78, 22, 10, 96f, 285f, 4, 46, 65, 160, listOf("sty_hunter_archer"), false, false, true),
+        TroopType("sty_hunter_archer", "Sturgian Veteran Bowman", CultureId.STYRGJA, 4, TroopFormation.ARCHERS, 100, 31, 16, 96f, 330f, 8, 120, 0, 9999, emptyList(), false, false, true),
+        // Sturgia Noble Line
+        TroopType("sty_varyag_youth", "Sturgian Varyag", CultureId.STYRGJA, 2, TroopFormation.INFANTRY, 96, 21, 18, 94f, 38f, 5, 80, 95, 180, listOf("sty_varyag_vet"), true, false, false),
+        TroopType("sty_varyag_vet", "Varyag Veteran", CultureId.STYRGJA, 3, TroopFormation.INFANTRY, 122, 27, 24, 94f, 40f, 8, 125, 140, 265, listOf("sty_druzhinnik"), true, false, false),
+        TroopType("sty_druzhinnik", "Sturgian Druzhinnik", CultureId.STYRGJA, 5, TroopFormation.CAVALRY, 154, 36, 32, 168f, 44f, 14, 220, 195, 390, listOf("sty_raider_cav"), true, true, false),
+        TroopType("sty_raider_cav", "Druzhinnik Champion", CultureId.STYRGJA, 6, TroopFormation.CAVALRY, 186, 44, 40, 172f, 46f, 18, 325, 0, 9999, emptyList(), true, true, false),
 
-        // KHUZAAR KHANATE
-        TroopType("khu_nomad", "Steppe Nomad", CultureId.KHUZAAR, 1, TroopFormation.INFANTRY, 66, 12, 6, 100f, 34f, 2, 20, 35, 80, listOf("khu_horseman", "khu_hunter"), false, false, false),
-        TroopType("khu_hunter", "Steppe Horse Archer", CultureId.KHUZAAR, 2, TroopFormation.HORSE_ARCHERS, 92, 22, 10, 176f, 290f, 5, 65, 80, 180, listOf("khu_khan_guard"), false, true, true),
-        TroopType("khu_horseman", "Khuzaar Lancer", CultureId.KHUZAAR, 3, TroopFormation.CAVALRY, 118, 28, 19, 182f, 44f, 8, 110, 130, 250, listOf("khu_heavy_lancer"), true, true, false),
-        TroopType("khu_heavy_lancer", "Darkhan Lancer", CultureId.KHUZAAR, 4, TroopFormation.CAVALRY, 148, 35, 29, 176f, 44f, 12, 180, 0, 9999, emptyList(), true, true, false),
-        TroopType("khu_khan_guard", "Khan's Guard", CultureId.KHUZAAR, 5, TroopFormation.HORSE_ARCHERS, 145, 39, 26, 186f, 345f, 16, 265, 0, 9999, emptyList(), false, true, true),
+        // ============================================================
+        // KHUZAIT KHANATE — Commoner & Noble's Son Trees
+        // ============================================================
+        TroopType("khu_nomad", "Khuzait Nomad", CultureId.KHUZAAR, 1, TroopFormation.INFANTRY, 66, 12, 6, 100f, 34f, 2, 20, 35, 80, listOf("khu_tribesman", "khu_hunter"), false, false, false),
+        TroopType("khu_tribesman", "Khuzait Footman", CultureId.KHUZAAR, 2, TroopFormation.INFANTRY, 82, 17, 13, 96f, 36f, 4, 46, 62, 155, listOf("khu_spearman", "khu_horseman"), true, false, false),
+        TroopType("khu_spearman", "Khuzait Spearman", CultureId.KHUZAAR, 3, TroopFormation.INFANTRY, 104, 24, 21, 93f, 44f, 6, 86, 120, 250, listOf("khu_darkhan"), true, false, false),
+        TroopType("khu_darkhan", "Khuzait Darkhan", CultureId.KHUZAAR, 5, TroopFormation.INFANTRY, 148, 34, 33, 92f, 42f, 13, 200, 0, 9999, emptyList(), true, false, false),
+        TroopType("khu_horseman", "Khuzait Lancer", CultureId.KHUZAAR, 4, TroopFormation.CAVALRY, 126, 30, 22, 180f, 44f, 9, 130, 145, 275, listOf("khu_heavy_lancer"), true, true, false),
+        TroopType("khu_heavy_lancer", "Khuzait Heavy Lancer", CultureId.KHUZAAR, 5, TroopFormation.CAVALRY, 156, 38, 32, 178f, 46f, 14, 220, 0, 9999, emptyList(), true, true, false),
+        TroopType("khu_hunter", "Khuzait Hunter", CultureId.KHUZAAR, 2, TroopFormation.ARCHERS, 76, 21, 10, 98f, 300f, 4, 48, 70, 165, listOf("khu_raider_ha"), false, false, true),
+        TroopType("khu_raider_ha", "Khuzait Horse Archer", CultureId.KHUZAAR, 3, TroopFormation.HORSE_ARCHERS, 102, 26, 14, 178f, 305f, 7, 98, 125, 255, listOf("khu_heavy_ha"), false, true, true),
+        TroopType("khu_heavy_ha", "Heavy Horse Archer", CultureId.KHUZAAR, 5, TroopFormation.HORSE_ARCHERS, 134, 34, 22, 180f, 340f, 13, 205, 0, 9999, emptyList(), false, true, true),
+        // Khuzait Noble Line
+        TroopType("khu_noble_son", "Khuzait Noble's Son", CultureId.KHUZAAR, 2, TroopFormation.HORSE_ARCHERS, 96, 22, 14, 176f, 290f, 6, 85, 95, 175, listOf("khu_qangli"), false, true, true),
+        TroopType("khu_qangli", "Khuzait Qangli", CultureId.KHUZAAR, 3, TroopFormation.HORSE_ARCHERS, 112, 27, 18, 180f, 315f, 9, 135, 140, 260, listOf("khu_torguud"), false, true, true),
+        TroopType("khu_torguud", "Khuzait Torguud", CultureId.KHUZAAR, 4, TroopFormation.HORSE_ARCHERS, 128, 32, 22, 182f, 330f, 12, 185, 165, 330, listOf("khu_kheshig"), false, true, true),
+        TroopType("khu_kheshig", "Khuzait Kheshig", CultureId.KHUZAAR, 5, TroopFormation.HORSE_ARCHERS, 144, 37, 26, 184f, 345f, 15, 245, 200, 410, listOf("khu_khan_guard"), false, true, true),
+        TroopType("khu_khan_guard", "Khuzait Khan's Guard", CultureId.KHUZAAR, 6, TroopFormation.HORSE_ARCHERS, 168, 44, 32, 188f, 365f, 19, 340, 0, 9999, emptyList(), false, true, true),
 
-        // ASARAI SULTANATE
-        TroopType("asa_tribesman", "Desert Tribesman", CultureId.ASARAI, 1, TroopFormation.INFANTRY, 68, 13, 6, 98f, 34f, 2, 20, 32, 80, listOf("asa_footman", "asa_archer"), false, false, false),
-        TroopType("asa_footman", "Asarai Veteran Guard", CultureId.ASARAI, 3, TroopFormation.INFANTRY, 112, 25, 22, 96f, 38f, 7, 95, 115, 230, listOf("asa_mamluke"), true, false, false),
-        TroopType("asa_archer", "Asarai Master Archer", CultureId.ASARAI, 3, TroopFormation.ARCHERS, 90, 30, 13, 98f, 345f, 7, 95, 0, 9999, emptyList(), false, false, true),
+        // ============================================================
+        // ASERAI SULTANATE — Commoner & Aserai Youth Noble Trees
+        // ============================================================
+        TroopType("asa_tribesman", "Aserai Recruit", CultureId.ASARAI, 1, TroopFormation.INFANTRY, 68, 13, 6, 98f, 34f, 2, 20, 32, 80, listOf("asa_footman", "asa_mamluke_soldier"), false, false, false),
+        TroopType("asa_footman", "Aserai Tribesman", CultureId.ASARAI, 2, TroopFormation.INFANTRY, 84, 17, 13, 97f, 36f, 4, 48, 60, 155, listOf("asa_infantry", "asa_skirmisher"), true, false, false),
+        TroopType("asa_infantry", "Aserai Infantry", CultureId.ASARAI, 3, TroopFormation.INFANTRY, 108, 24, 21, 96f, 38f, 6, 86, 110, 235, listOf("asa_vet_infantry", "asa_palace_guard"), true, false, false),
+        TroopType("asa_vet_infantry", "Aserai Veteran Infantry", CultureId.ASARAI, 5, TroopFormation.INFANTRY, 146, 34, 32, 95f, 39f, 13, 205, 0, 9999, emptyList(), true, false, false),
+        TroopType("asa_palace_guard", "Mamluke Palace Guard", CultureId.ASARAI, 5, TroopFormation.INFANTRY, 142, 42, 28, 98f, 44f, 14, 220, 0, 9999, emptyList(), false, false, false),
+        TroopType("asa_skirmisher", "Aserai Skirmisher", CultureId.ASARAI, 3, TroopFormation.ARCHERS, 84, 24, 12, 98f, 310f, 6, 80, 105, 225, listOf("asa_archer"), false, false, true),
+        TroopType("asa_archer", "Aserai Master Archer", CultureId.ASARAI, 5, TroopFormation.ARCHERS, 112, 36, 18, 98f, 365f, 12, 195, 0, 9999, emptyList(), false, false, true),
+        TroopType("asa_mamluke_soldier", "Mamluke Soldier", CultureId.ASARAI, 2, TroopFormation.INFANTRY, 86, 19, 15, 95f, 36f, 4, 52, 70, 165, listOf("asa_mamluke_regular"), true, false, false),
+        TroopType("asa_mamluke_regular", "Mamluke Regular", CultureId.ASARAI, 3, TroopFormation.CAVALRY, 118, 26, 20, 170f, 42f, 8, 115, 130, 255, listOf("asa_mamluke"), true, true, false),
         TroopType("asa_mamluke", "Mamluke Heavy Cavalry", CultureId.ASARAI, 5, TroopFormation.CAVALRY, 160, 40, 32, 176f, 44f, 15, 240, 0, 9999, emptyList(), true, true, false),
+        // Aserai Noble Line
+        TroopType("asa_youth", "Aserai Youth", CultureId.ASARAI, 2, TroopFormation.CAVALRY, 96, 21, 15, 170f, 42f, 6, 82, 95, 175, listOf("asa_tribal_horse"), true, true, false),
+        TroopType("asa_tribal_horse", "Aserai Tribal Horseman", CultureId.ASARAI, 3, TroopFormation.CAVALRY, 120, 27, 21, 174f, 44f, 9, 128, 140, 260, listOf("asa_faris"), true, true, false),
+        TroopType("asa_faris", "Aserai Faris", CultureId.ASARAI, 4, TroopFormation.CAVALRY, 144, 34, 28, 178f, 45f, 12, 180, 165, 335, listOf("asa_vet_faris"), true, true, false),
+        TroopType("asa_vet_faris", "Aserai Veteran Faris", CultureId.ASARAI, 5, TroopFormation.CAVALRY, 166, 40, 34, 180f, 46f, 15, 250, 200, 415, listOf("asa_vanguard_faris"), true, true, false),
+        TroopType("asa_vanguard_faris", "Vanguard Faris", CultureId.ASARAI, 6, TroopFormation.CAVALRY, 192, 46, 40, 182f, 48f, 19, 340, 0, 9999, emptyList(), true, true, false),
 
-        // BATTANIAN HIGHLANDS
-        TroopType("bat_volunteer", "Highland Volunteer", CultureId.BATTANIA, 1, TroopFormation.INFANTRY, 70, 13, 6, 102f, 34f, 2, 22, 34, 80, listOf("bat_falx", "bat_scout"), false, false, false),
-        TroopType("bat_falx", "Veteran Falxman", CultureId.BATTANIA, 3, TroopFormation.INFANTRY, 108, 34, 16, 108f, 42f, 7, 100, 120, 240, listOf("bat_oathsworn"), false, false, false),
-        TroopType("bat_oathsworn", "Highland Oathsworn", CultureId.BATTANIA, 4, TroopFormation.INFANTRY, 138, 31, 30, 96f, 38f, 10, 150, 0, 9999, emptyList(), true, false, false),
-        TroopType("bat_scout", "Highland Bowman", CultureId.BATTANIA, 2, TroopFormation.ARCHERS, 82, 25, 10, 100f, 330f, 5, 60, 110, 210, listOf("bat_fiann"), false, false, true),
-        TroopType("bat_fiann", "Fiann Champion", CultureId.BATTANIA, 5, TroopFormation.ARCHERS, 126, 44, 24, 102f, 400f, 15, 245, 0, 9999, emptyList(), false, false, true),
+        // ============================================================
+        // BATTANIAN HIGHLANDS — Commoner & Highborn Noble Trees
+        // ============================================================
+        TroopType("bat_volunteer", "Battanian Volunteer", CultureId.BATTANIA, 1, TroopFormation.INFANTRY, 70, 13, 6, 102f, 34f, 2, 22, 34, 80, listOf("bat_clanwarrior", "bat_scout"), false, false, false),
+        TroopType("bat_clanwarrior", "Battanian Clanwarrior", CultureId.BATTANIA, 2, TroopFormation.INFANTRY, 88, 18, 13, 100f, 36f, 4, 48, 62, 155, listOf("bat_trained_warrior", "bat_woodrunner"), true, false, false),
+        TroopType("bat_trained_warrior", "Battanian Trained Warrior", CultureId.BATTANIA, 3, TroopFormation.INFANTRY, 108, 24, 19, 98f, 38f, 6, 86, 105, 225, listOf("bat_falx", "bat_oathsworn"), true, false, false),
+        TroopType("bat_falx", "Battanian Falxman", CultureId.BATTANIA, 4, TroopFormation.INFANTRY, 122, 36, 18, 108f, 44f, 9, 125, 145, 290, listOf("bat_vet_falx"), false, false, false),
+        TroopType("bat_vet_falx", "Veteran Falxman", CultureId.BATTANIA, 5, TroopFormation.INFANTRY, 144, 45, 24, 108f, 46f, 14, 215, 0, 9999, emptyList(), false, false, false),
+        TroopType("bat_oathsworn", "Battanian Oathsworn", CultureId.BATTANIA, 5, TroopFormation.INFANTRY, 152, 34, 34, 96f, 38f, 13, 210, 0, 9999, emptyList(), true, false, false),
+        TroopType("bat_woodrunner", "Battanian Woodrunner", CultureId.BATTANIA, 3, TroopFormation.INFANTRY, 96, 25, 16, 106f, 40f, 6, 84, 115, 245, listOf("bat_wildling"), true, false, false),
+        TroopType("bat_wildling", "Battanian Wildling", CultureId.BATTANIA, 5, TroopFormation.INFANTRY, 136, 36, 27, 106f, 42f, 13, 200, 0, 9999, emptyList(), true, false, false),
+        TroopType("bat_scout", "Battanian Scout", CultureId.BATTANIA, 2, TroopFormation.ARCHERS, 82, 24, 10, 102f, 320f, 4, 54, 85, 190, listOf("bat_horseman"), false, false, true),
+        TroopType("bat_horseman", "Battanian Horseman", CultureId.BATTANIA, 4, TroopFormation.CAVALRY, 126, 29, 22, 174f, 44f, 10, 145, 0, 9999, emptyList(), true, true, false),
+        // Battania Noble Line
+        TroopType("bat_highborn_youth", "Highborn Youth", CultureId.BATTANIA, 2, TroopFormation.ARCHERS, 88, 25, 12, 102f, 335f, 5, 80, 95, 175, listOf("bat_highborn_warrior"), false, false, true),
+        TroopType("bat_highborn_warrior", "Highborn Warrior", CultureId.BATTANIA, 3, TroopFormation.ARCHERS, 102, 31, 16, 102f, 360f, 8, 125, 135, 255, listOf("bat_hero"), false, false, true),
+        TroopType("bat_hero", "Battanian Hero", CultureId.BATTANIA, 4, TroopFormation.ARCHERS, 118, 37, 21, 103f, 385f, 12, 180, 165, 335, listOf("bat_fiann"), false, false, true),
+        TroopType("bat_fiann", "Battanian Fiann", CultureId.BATTANIA, 5, TroopFormation.ARCHERS, 134, 43, 25, 104f, 400f, 15, 250, 200, 415, listOf("bat_fiann_champion"), false, false, true),
+        TroopType("bat_fiann_champion", "Fiann Champion", CultureId.BATTANIA, 6, TroopFormation.ARCHERS, 154, 52, 30, 106f, 420f, 19, 345, 0, 9999, emptyList(), false, false, true),
 
         // MERCENARIES & BANDITS
         TroopType("merc_sellsword", "Hired Sellsword", null, 3, TroopFormation.INFANTRY, 105, 25, 20, 94f, 36f, 9, 120, 110, 220, listOf("merc_watchman"), true, false, false),
@@ -71,18 +148,27 @@ object WorldCatalog {
         CultureId.BATTANIA -> "bat_volunteer"
     }
 
+    fun nobleRecruitFor(culture: CultureId): String = when (culture) {
+        CultureId.EMPIRE -> "emp_vigla_recruit"
+        CultureId.VLANDIR -> "vla_squire"
+        CultureId.STYRGJA -> "sty_varyag_youth"
+        CultureId.KHUZAAR -> "khu_noble_son"
+        CultureId.ASARAI -> "asa_youth"
+        CultureId.BATTANIA -> "bat_highborn_youth"
+    }
+
     val equipmentCatalog: Map<String, EquipmentItem> = listOf(
         // Weapons
-        EquipmentItem("wp_iron_spatha", "Iron Spatha", EquipmentSlot.WEAPON, 18, 0, 0f, false, 44f, 220, 1, "Reliable legionary sidearm."),
-        EquipmentItem("wp_vlandir_arming", "Fine Arming Sword", EquipmentSlot.WEAPON, 26, 0, 4f, false, 48f, 680, 2, "Balanced knightly blade."),
-        EquipmentItem("wp_dane_greataxe", "Northern Dane Axe", EquipmentSlot.WEAPON, 38, 0, -4f, false, 56f, 1350, 3, "Heavy cleaving axe that shatters shields."),
-        EquipmentItem("wp_imperial_lance", "Cataphract Lance & Blade", EquipmentSlot.WEAPON, 44, 0, 6f, false, 58f, 2400, 4, "Masterwork noble weapon of Valenreach."),
-        EquipmentItem("wp_highland_bow", "Highland Yew Warbow", EquipmentSlot.WEAPON, 34, 0, 6f, true, 360f, 1600, 3, "Long-range warbow with armor-piercing bodkins."),
+        EquipmentItem("wp_iron_spatha", "Iron Spatha", EquipmentSlot.WEAPON, 18, 0, 0f, false, 44f, 220, 1, "Reliable legionary sidearm.", WeaponKind.ONE_HANDED),
+        EquipmentItem("wp_vlandir_arming", "Fine Arming Sword", EquipmentSlot.WEAPON, 26, 0, 4f, false, 48f, 680, 2, "Balanced knightly blade.", WeaponKind.ONE_HANDED),
+        EquipmentItem("wp_dane_greataxe", "Northern Dane Axe", EquipmentSlot.WEAPON, 38, 0, -4f, false, 56f, 1350, 3, "Heavy cleaving axe that shatters shields.", WeaponKind.TWO_HANDED),
+        EquipmentItem("wp_imperial_lance", "Cataphract Lance & Blade", EquipmentSlot.WEAPON, 44, 0, 6f, false, 62f, 2400, 4, "Masterwork noble lance built for devastating mounted charges.", WeaponKind.POLEARM),
+        EquipmentItem("wp_highland_bow", "Highland Yew Warbow", EquipmentSlot.WEAPON, 34, 0, 6f, true, 360f, 1600, 3, "Long-range warbow with armor-piercing bodkins.", WeaponKind.BOW),
         // Armor
         EquipmentItem("ar_padded_gambeson", "Padded Gambeson", EquipmentSlot.ARMOR, 0, 10, 0f, false, 0f, 180, 1, "Quilted cloth tunic."),
         EquipmentItem("ar_riveted_mail", "Riveted Mail Hauberk", EquipmentSlot.ARMOR, 0, 22, -2f, false, 0f, 750, 2, "Interlocking steel rings against slashes."),
         EquipmentItem("ar_lamellar", "Imperial Lamellar Coat", EquipmentSlot.ARMOR, 0, 32, -3f, false, 0f, 1650, 3, "Gilded bronze & iron scales."),
-        EquipmentItem("ar_noble_plate", "Lord's Brigandine & Plate", EquipmentSlot.ARMOR, 0, 44, -2f, false, 0f, 3400, 4, "Master-forged tournament & war plate."),
+        EquipmentItem("ar_noble_plate", "Warchief's Brigandine & Plate", EquipmentSlot.ARMOR, 0, 44, -2f, false, 0f, 3400, 4, "Master-forged tournament & war plate."),
         // Shields
         EquipmentItem("sh_oak_kite", "Oak Kite Shield", EquipmentSlot.SHIELD, 0, 6, 0f, false, 0f, 160, 1, "Sturdy wooden shield."),
         EquipmentItem("sh_steel_pavise", "Steel-Rimmed Heater", EquipmentSlot.SHIELD, 0, 12, 2f, false, 0f, 640, 2, "Blocks heavy arrows and lance thrusts."),
@@ -107,19 +193,137 @@ object WorldCatalog {
         CompanionHero("cmp_roland", "Roland", "Iron-Bolt", CultureId.VLANDIR, "Veteran Vlandian arbalest sergeant & garrison captain.", 4, 28, 22, 120, 1, 1, 0, 2, 680, 13, "vla_ostican", TroopFormation.ARCHERS)
     )
 
+    fun findEquipment(state: CampaignState, id: String?): EquipmentItem? {
+        if (id == null) return null
+        return equipmentCatalog[id] ?: state.forgedWeapons.firstOrNull { it.id == id }
+    }
+
     fun allCommanders(state: CampaignState): List<CompanionHero> =
-        companions + state.customRecruitedCommanders
+        (companions + state.dynamicCompanions + state.customRecruitedCommanders).distinctBy { it.id }
 
     fun findCommander(state: CampaignState, id: String): CompanionHero? =
-        companions.firstOrNull { it.id == id } ?: state.customRecruitedCommanders.firstOrNull { it.id == id }
+        companions.firstOrNull { it.id == id }
+            ?: state.dynamicCompanions.firstOrNull { it.id == id }
+            ?: state.customRecruitedCommanders.firstOrNull { it.id == id }
+
+    fun brotherNameForCulture(culture: CultureId): String = when (culture) {
+        CultureId.EMPIRE -> "Nogand"
+        CultureId.VLANDIR -> "Aldenric"
+        CultureId.STYRGJA -> "Halvar"
+        CultureId.KHUZAAR -> "Korgil"
+        CultureId.ASARAI -> "Faris"
+        CultureId.BATTANIA -> "Morin"
+    }
+
+    fun sisterNameForCulture(culture: CultureId): String = when (culture) {
+        CultureId.EMPIRE -> "Alina"
+        CultureId.VLANDIR -> "Sybilla"
+        CultureId.STYRGJA -> "Freya"
+        CultureId.KHUZAAR -> "Altani"
+        CultureId.ASARAI -> "Yasmin"
+        CultureId.BATTANIA -> "Brigid"
+    }
+
+    fun createBrotherCompanion(heroName: String, culture: CultureId, startTownId: String): CompanionHero {
+        val brotherName = brotherNameForCulture(culture)
+        val specialty = when (culture) {
+            CultureId.VLANDIR, CultureId.ASARAI -> TroopFormation.CAVALRY
+            CultureId.KHUZAAR -> TroopFormation.HORSE_ARCHERS
+            CultureId.BATTANIA -> TroopFormation.ARCHERS
+            else -> TroopFormation.INFANTRY
+        }
+        return CompanionHero(
+            id = "cmp_brother_kin",
+            name = brotherName,
+            epithet = "Elder Brother",
+            culture = culture,
+            bio = "Your steadfast elder brother and co-founder of ${heroName}'s house, riding beside you to rescue your captive sister.",
+            level = 5,
+            attack = 32,
+            armor = 24,
+            maxHp = 135,
+            leadershipBonus = 2,
+            medicineBonus = 1,
+            tradeBonus = 1,
+            tacticsBonus = 2,
+            hireCost = 0,
+            dailyWage = 0,
+            homeTownId = startTownId,
+            specialty = specialty
+        )
+    }
+
+    fun generateProceduralRunCompanions(
+        towns: List<Settlement>,
+        seed: Long = System.currentTimeMillis(),
+        count: Int = 12,
+        daySuffix: Int = 1
+    ): List<CompanionHero> {
+        if (towns.isEmpty()) return emptyList()
+        val rng = Random(seed)
+        val firstNamesByCulture = mapOf(
+            CultureId.EMPIRE to listOf("Cassia", "Varro", "Helena", "Titus", "Livia", "Quintus", "Justina"),
+            CultureId.VLANDIR to listOf("Gerrard", "Ysabeau", "Bertram", "Mathilde", "Cedric", "Aelis", "Percival"),
+            CultureId.STYRGJA to listOf("Torsten", "Astrid", "Ulfrik", "Runa", "Bjorne", "Helga", "Soren"),
+            CultureId.KHUZAAR to listOf("Arslan", "Borte", "Subutai", "Tuya", "Jebe", "Naran", "Chagatai"),
+            CultureId.ASARAI to listOf("Hakim", "Leila", "Mansur", "Nadia", "Qasim", "Salma", "Yusuf"),
+            CultureId.BATTANIA to listOf("Eogan", "Niamh", "Cormac", "Aoife", "Fergus", "Grainne", "Tadhg")
+        )
+        val epithets = listOf(
+            "the Wanderer", "Iron-Tongue", "the Coalbiter", "Sharp-Blade", "of the Wastes",
+            "Golden-Hand", "the Swift", "Storm-Born", "the Falcon", "Oak-Shield",
+            "Red-Cloak", "the Tinker", "Silver-Spear", "the Quiet"
+        )
+        val bios = listOf(
+            "A seasoned wanderer seeking coin, glory, and a worthy clan banner.",
+            "Exiled from a distant border keep, now lending steel and counsel to rising captains.",
+            "Former caravan scout who knows every pass and smuggler's ford across Calradia.",
+            "Veteran of frontier skirmishes looking for a warband that rewards courage."
+        )
+        val formations = TroopFormation.entries
+        val shuffledTowns = towns.shuffled(rng)
+        val usedNames = companions.map { it.name }.toMutableSet()
+
+        return (0 until count).map { idx ->
+            val town = shuffledTowns[idx % shuffledTowns.size]
+            val pool = firstNamesByCulture[town.culture] ?: listOf("Aurelian", "Kael")
+            var chosen = pool[rng.nextInt(pool.size)]
+            if (chosen in usedNames) {
+                chosen = "$chosen ${('A' + (idx % 6))}"
+            }
+            usedNames.add(chosen)
+            val epithet = epithets[rng.nextInt(epithets.size)]
+            val specialty = formations[rng.nextInt(formations.size)]
+            val level = 3 + rng.nextInt(4)
+            CompanionHero(
+                id = "dyn_cmp_${daySuffix}_${idx}_${(seed and 0xFFFL)}",
+                name = chosen,
+                epithet = epithet,
+                culture = town.culture,
+                bio = bios[rng.nextInt(bios.size)],
+                level = level,
+                attack = 24 + rng.nextInt(14),
+                armor = 18 + rng.nextInt(12),
+                maxHp = 112 + rng.nextInt(30),
+                leadershipBonus = if (specialty == TroopFormation.INFANTRY) 2 else rng.nextInt(3),
+                medicineBonus = rng.nextInt(4),
+                tradeBonus = rng.nextInt(4),
+                tacticsBonus = 1 + rng.nextInt(3),
+                hireCost = 580 + rng.nextInt(360),
+                dailyWage = 11 + rng.nextInt(7),
+                homeTownId = town.id,
+                specialty = specialty
+            )
+        }
+    }
 
     val initialFactions: List<Faction> = listOf(
-        Faction("fac_empire", "Aurelian Empire", CultureId.EMPIRE, CultureId.EMPIRE.colorHex, "Empress Rhagaea", BannerSigil.CROWN, 28000, listOf("fac_khuzaar", "fac_battania")),
-        Faction("fac_vlandir", "Vlandir Crownlands", CultureId.VLANDIR, CultureId.VLANDIR.colorHex, "King Derthert", BannerSigil.LION, 26000, listOf("fac_styrgja")),
-        Faction("fac_styrgja", "Styrgja Northmen", CultureId.STYRGJA, CultureId.STYRGJA.colorHex, "Grand Prince Raganvad", BannerSigil.AXE, 21000, listOf("fac_vlandir")),
-        Faction("fac_khuzaar", "Khuzaar Khanate", CultureId.KHUZAAR, CultureId.KHUZAAR.colorHex, "Monchug Khan", BannerSigil.DRAGON, 24000, listOf("fac_empire")),
-        Faction("fac_asarai", "Asarai Sultanate", CultureId.ASARAI, CultureId.ASARAI.colorHex, "Sultan Unqid", BannerSigil.CRESCENT, 30000, emptyList()),
-        Faction("fac_battania", "Batannian Highlands", CultureId.BATTANIA, CultureId.BATTANIA.colorHex, "High King Caladog", BannerSigil.STAG, 19500, listOf("fac_empire"))
+        Faction("fac_empire", "Southern Empire", CultureId.EMPIRE, CultureId.EMPIRE.colorHex, "Empress Rhagaea", BannerSigil.CROWN, 28000, listOf("fac_khuzaar", "fac_battania")),
+        Faction("fac_vlandir", "Kingdom of Vlandia", CultureId.VLANDIR, CultureId.VLANDIR.colorHex, "King Derthert", BannerSigil.LION, 26000, listOf("fac_styrgja")),
+        Faction("fac_styrgja", "Principality of Sturgia", CultureId.STYRGJA, CultureId.STYRGJA.colorHex, "Grand Prince Raganvad", BannerSigil.AXE, 21000, listOf("fac_vlandir")),
+        Faction("fac_khuzaar", "Khuzait Khanate", CultureId.KHUZAAR, CultureId.KHUZAAR.colorHex, "Monchug Khan", BannerSigil.DRAGON, 24000, listOf("fac_empire")),
+        Faction("fac_asarai", "Aserai Sultanate", CultureId.ASARAI, CultureId.ASARAI.colorHex, "Sultan Unqid", BannerSigil.CRESCENT, 30000, emptyList()),
+        Faction("fac_battania", "High Kingdom of Battania", CultureId.BATTANIA, CultureId.BATTANIA.colorHex, "High King Caladog", BannerSigil.STAG, 19500, listOf("fac_empire"))
     )
 
     fun createInitialCampaign(
@@ -129,9 +333,21 @@ object WorldCatalog {
         culture: CultureId,
         background: HeroBackground,
         sigil: BannerSigil,
-        bannerColorHex: Long
+        bannerColorHex: Long,
+        stageIds: List<String> = emptyList(),
+        startingAge: Int = 22,
+        isFemale: Boolean = false,
+        skipTutorial: Boolean = false
     ): CampaignState {
-        val settlements = buildInitialSettlements()
+        val baseSettlements = buildInitialSettlements()
+        val towns = baseSettlements.filter { it.type == SettlementType.TOWN }
+        val runSeed = saveId.hashCode().toLong() * 31L + heroName.hashCode().toLong() + System.nanoTime()
+        val dynamicCompanions = generateProceduralRunCompanions(towns, seed = runSeed, count = 12, daySuffix = 1)
+        val dynByTown = dynamicCompanions.groupBy { it.homeTownId }
+        val settlements = baseSettlements.map { s ->
+            val extraIds = dynByTown[s.id]?.map { it.id }.orEmpty()
+            if (extraIds.isEmpty()) s else s.copy(tavernCompanionIds = (s.tavernCompanionIds + extraIds).distinct())
+        }
         val startSettlement = settlements.first { it.culture == culture && it.type == SettlementType.TOWN }
 
         var lead = 1
@@ -167,18 +383,61 @@ object WorldCatalog {
             }
         }
 
+        // 6 Attributes (base 2) & 18 Skills
+        val attrMap = BannerAttribute.entries.associate { it.name to 2 }.toMutableMap()
+        val focusMap = BannerSkill.entries.associate { it.name to 0 }.toMutableMap()
+        val skillMap = BannerSkill.entries.associate { it.name to 10 }.toMutableMap()
+
+        focusMap[BannerSkill.ONE_HANDED.name] = 1
+        focusMap[BannerSkill.RIDING.name] = 1
+        skillMap[BannerSkill.ONE_HANDED.name] = 22
+        skillMap[BannerSkill.RIDING.name] = 18
+
+        var stageGoldBonus = 0
+        var stageFameBonus = 0
+        val chosenStages = BannerlordRpgCatalog.creationStages.filter { it.id in stageIds }
+        chosenStages.forEach { st ->
+            st.attrBonuses.forEach { (attr, add) ->
+                attrMap[attr.name] = ((attrMap[attr.name] ?: 2) + add).coerceAtMost(10)
+            }
+            st.focusBonuses.forEach { (sk, add) ->
+                focusMap[sk.name] = ((focusMap[sk.name] ?: 0) + add).coerceAtMost(5)
+                skillMap[sk.name] = (skillMap[sk.name] ?: 10) + add * 12
+            }
+            stageGoldBonus += st.startingGoldBonus
+            stageFameBonus += st.startingFameBonus
+        }
+
+        // Sync derived summary stats with attributes/skills
+        lead = maxOf(lead, (skillMap[BannerSkill.LEADERSHIP.name] ?: 10) / 10)
+        tac = maxOf(tac, (skillMap[BannerSkill.TACTICS.name] ?: 10) / 10)
+        stew = maxOf(stew, (skillMap[BannerSkill.STEWARD.name] ?: 10) / 10)
+        trd = maxOf(trd, (skillMap[BannerSkill.TRADE.name] ?: 10) / 10)
+        med = maxOf(med, (skillMap[BannerSkill.MEDICINE.name] ?: 10) / 10)
+        prow = maxOf(prow, ((attrMap[BannerAttribute.VIGOR.name] ?: 2) + (skillMap[BannerSkill.ONE_HANDED.name] ?: 10) / 15))
+        cha = maxOf(cha, (attrMap[BannerAttribute.SOCIAL.name] ?: 2))
+
         val starterTroop = starterRecruitFor(culture)
         val initialTroops = listOf(
             PartyTroopStack(starterTroop, healthyCount = 12),
             PartyTroopStack("merc_sellsword", healthyCount = 4)
         )
 
+        val cleanHeroName = heroName.ifBlank { "Alden" }
         val hero = HeroStats(
-            name = heroName.ifBlank { "Alden" },
+            name = cleanHeroName,
             culture = culture,
             background = background,
             sigil = sigil,
             bannerColorHex = bannerColorHex,
+            age = startingAge.coerceIn(18, 40),
+            isFemale = isFemale,
+            attributes = attrMap,
+            focusPoints = focusMap,
+            skillLevels = skillMap,
+            xp = if (skipTutorial) 40 else 0,
+            attributePoints = 1,
+            focusPointsAvailable = 2,
             leadership = lead,
             tactics = tac,
             steward = stew,
@@ -186,7 +445,7 @@ object WorldCatalog {
             medicine = med,
             prowess = prow,
             charisma = cha,
-            fame = 15,
+            fame = 15 + stageFameBonus + if (skipTutorial) 15 else 0,
             weaponId = weaponId,
             armorId = armorId,
             shieldId = shieldId,
@@ -202,7 +461,30 @@ object WorldCatalog {
             initialGoods[TradeGoodId.IRON_ORE.name] = 6
         }
 
-        val parties = buildInitialWorldParties(settlements)
+        val (slaverX, slaverY) = CalradiaNavGraph.clampToNearestLand(startSettlement.x + 118f, startSettlement.y - 78f)
+        val sisterName = sisterNameForCulture(culture)
+        val brotherName = brotherNameForCulture(culture)
+        val brotherComp = createBrotherCompanion(cleanHeroName, culture, startSettlement.id)
+        val slaverParty = WorldParty(
+            id = "party_sister_captors",
+            name = "Radagos's Slave-Train",
+            type = WorldPartyType.BANDIT,
+            factionId = null,
+            x = slaverX,
+            y = slaverY,
+            targetX = startSettlement.x + 140f,
+            targetY = startSettlement.y - 50f,
+            troops = listOf(
+                PartyTroopStack("bandit_looter", 9),
+                PartyTroopStack("bandit_raider", 5)
+            ),
+            gold = 650,
+            speed = 76f,
+            aiState = PartyAiState.PATROL
+        )
+
+        val parties = buildInitialWorldParties(settlements) + slaverParty
+        val nobles = BannerlordRpgCatalog.buildInitialNobles(initialFactions, settlements)
         val relationMap = initialFactions.associate { fac ->
             fac.id to if (fac.culture == culture) 14 else 0
         }
@@ -215,6 +497,59 @@ object WorldCatalog {
             DiplomaticTreaty("fac_vlandir", "fac_battania", DiplomaticStance.NON_AGGRESSION, signedDay = 1)
         )
 
+        val sisterQuest = ActiveQuest(
+            id = "q_story_sister_hostage",
+            type = QuestType.RESCUE_CAPTIVE,
+            title = "Rescue Sister $sisterName",
+            description = "Raiders under Radagos seized your sister $sisterName near ${startSettlement.name}. Hunt down Radagos's Slave-Train to free her!",
+            giverSettlementId = startSettlement.id,
+            giverSettlementName = startSettlement.name,
+            targetFactionOrGoodId = "STORY_SISTER",
+            targetCount = 1,
+            progress = 0,
+            rewardGold = 650,
+            rewardRenown = 35,
+            expiresDay = 120,
+            targetPartyId = slaverParty.id
+        )
+        val tutorialQuest = if (!skipTutorial) {
+            ActiveQuest(
+                id = "q_story_tutorial",
+                type = QuestType.HUNT_BANDITS,
+                title = "Prologue: Practice Field & First Skirmish",
+                description = "Train with your brother $brotherName by defeating any Marauder band or claiming a Tournament round.",
+                giverSettlementId = startSettlement.id,
+                giverSettlementName = startSettlement.name,
+                targetFactionOrGoodId = "TUTORIAL",
+                targetCount = 1,
+                progress = 0,
+                rewardGold = 280,
+                rewardRenown = 18,
+                expiresDay = 90
+            )
+        } else null
+
+        val brotherHeir = HeirMember(
+            id = "sib_brother",
+            name = brotherName,
+            relation = "Brother",
+            culture = culture,
+            age = (startingAge + 3).coerceAtMost(45),
+            isFemale = false,
+            vigor = 3,
+            control = 3,
+            endurance = 3,
+            cunning = 2,
+            social = 3,
+            intelligence = 2,
+            attackBonus = 28,
+            armorBonus = 24,
+            educationStage = 4,
+            traitTag = "Elder Brother • Loyal Kinsman"
+        )
+
+        val (spawnX, spawnY) = CalradiaNavGraph.clampToNearestLand(startSettlement.x + 28f, startSettlement.y + 28f)
+
         return CampaignState(
             saveId = saveId,
             campaignName = campaignName,
@@ -222,31 +557,62 @@ object WorldCatalog {
             hourOfDay = 8f,
             isPaused = true,
             timeSpeed = 1,
-            playerX = startSettlement.x + 28f,
-            playerY = startSettlement.y + 28f,
-            targetX = startSettlement.x + 28f,
-            targetY = startSettlement.y + 28f,
-            playerGold = background.startingGold,
+            playerX = spawnX,
+            playerY = spawnY,
+            targetX = spawnX,
+            targetY = spawnY,
+            playerGold = background.startingGold + stageGoldBonus + if (skipTutorial) 150 else 0,
             playerMorale = 68,
             playerTroops = initialTroops,
             inventoryGoods = initialGoods,
             ownedEquipmentIds = ownedGear.distinct(),
             hero = hero,
             clan = ClanState(
-                clanName = "Clan ${hero.name}",
+                clanName = "Clan $cleanHeroName",
                 tier = 0,
-                renown = 15,
+                renown = 15 + if (skipTutorial) 10 else 0,
                 influence = 15,
-                relationWithFactions = relationMap
+                companionIds = listOf(brotherComp.id),
+                relationWithFactions = relationMap,
+                clanRoles = mapOf(
+                    ClanRole.QUARTERMASTER.name to "HERO",
+                    ClanRole.SCOUT.name to brotherComp.id,
+                    ClanRole.SURGEON.name to "HERO",
+                    ClanRole.ENGINEER.name to "HERO"
+                ),
+                clanFounded = false,
+                siblings = listOf(brotherHeir)
+            ),
+            customRecruitedCommanders = listOf(brotherComp),
+            dynamicCompanions = dynamicCompanions,
+            nobles = nobles,
+            story = StoryState(
+                chapter = if (skipTutorial) 2 else 1,
+                completedChapters = if (skipTutorial) listOf(1) else emptyList(),
+                tutorialCompleted = skipTutorial,
+                tutorialSkipped = skipTutorial,
+                sisterRescued = false,
+                sisterName = sisterName,
+                brotherName = brotherName,
+                brotherCompanionId = brotherComp.id,
+                clanEstablished = false
             ),
             factions = initialFactions,
             treaties = initialTreaties,
             settlements = settlements,
             worldParties = parties,
-            chronicle = listOf(
-                CampaignLogEntry(1, "${hero.name} raised a banner outside ${startSettlement.name} in Calradia.", LogCategory.CLAN),
-                CampaignLogEntry(1, "War horns sound across Calradia between the Empire and the Khanate.", LogCategory.WAR)
-            )
+            activeQuests = listOfNotNull(sisterQuest, tutorialQuest),
+            smithing = SmithingState(
+                staminaByChar = mapOf("HERO" to 100),
+                unlockedPartIds = SmithingAndWorkshopCatalog.starterUnlockedPartIds
+            ),
+            chronicle = buildList {
+                add(CampaignLogEntry(1, "$cleanHeroName and elder brother $brotherName set out from ${startSettlement.name} to rescue sister $sisterName and forge a clan.", LogCategory.CLAN))
+                if (skipTutorial) {
+                    add(CampaignLogEntry(1, "Skipped field drills (+150g & +10 Renown). Hunt Radagos's Slave-Train near ${startSettlement.name}.", LogCategory.CLAN))
+                }
+                add(CampaignLogEntry(1, "Rumors of Emperor Neretzes' shattered Dragon Banner stir across the realm.", LogCategory.POLITICS))
+            }
         )
     }
 

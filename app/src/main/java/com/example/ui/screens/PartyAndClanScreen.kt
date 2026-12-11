@@ -42,7 +42,12 @@ fun PartyAndClanScreen(
     onPromoteTroop: (String, String, Int) -> Unit,
     onRecruitPrisoner: (String) -> Unit,
     onCheatAddDenars: (Int) -> Unit,
-    onUpgradeHeroSkill: (String) -> Unit,
+    onInvestAttribute: (BannerAttribute) -> Unit,
+    onInvestFocus: (BannerSkill) -> Unit,
+    onUnlockPerk: (String) -> Unit,
+    onAssignClanRole: (ClanRole, String) -> Unit,
+    onSpendIntimateTime: () -> Unit,
+    onRecallCaravan: (String) -> Unit,
     onEquipOwnedGear: (String) -> Unit,
     onClaimQuest: (String) -> Unit,
     onAssignCaptain: (String, TroopFormation?) -> Unit,
@@ -52,6 +57,9 @@ fun PartyAndClanScreen(
     onReleaseLord: (String) -> Unit,
     onPersuadeLord: (String) -> Unit,
     onExecuteLord: (String) -> Unit,
+    onGiftNoble: (String, Int) -> Unit,
+    onProposeMarriage: (String) -> Unit,
+    onPersuadeDefection: (String) -> Unit,
     onJoinMercenary: (String) -> Unit,
     onSwearVassal: (String) -> Unit,
     onDeclareKingdom: () -> Unit,
@@ -61,12 +69,19 @@ fun PartyAndClanScreen(
     onProposeTreaty: (String, DiplomaticStance) -> Unit,
     onRecruitNoble: (String) -> Unit,
     onTogglePolicy: (KingdomPolicy) -> Unit,
-    onAssembleArmy: () -> Unit
+    onAssembleArmy: () -> Unit,
+    onOpenBannerCustomizer: () -> Unit = {},
+    onTalkToNoble: (String) -> Unit = {},
+    onEstablishClan: () -> Unit = {},
+    onGrantFiefToCompanion: (String, String) -> Unit = { _, _ -> }
 ) {
-    BackHandler(onBack = onBack)
+    BackHandler {
+        SoundManager.playUiClick()
+        onBack()
+    }
 
-    var selectedTab by remember(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 4)) }
-    val tabs = listOf("Party", "Inventory", "Hero", "Clan", "Diplomacy")
+    var selectedTab by remember(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 5)) }
+    val tabs = listOf("Party", "Goods", "Hero", "Clan", "Nobles", "Realm")
 
     Scaffold(
         containerColor = ObsidianNight,
@@ -83,19 +98,26 @@ fun PartyAndClanScreen(
                         .padding(horizontal = 8.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(onClick = onBack, modifier = Modifier.minimumInteractiveComponentSize()) {
+                    IconButton(
+                        onClick = {
+                            SoundManager.playUiClick()
+                            onBack()
+                        },
+                        modifier = Modifier.minimumInteractiveComponentSize()
+                    ) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to Map", tint = WarmParchment)
                     }
                     HeraldicBannerIcon(
-                        sigil = campaign.hero.sigil,
+                        sigil = campaign.clan.bannerSigil ?: campaign.hero.sigil,
                         bannerColorHex = campaign.hero.bannerColorHex,
+                        secondaryColorHex = campaign.hero.bannerSecondaryColorHex,
                         size = 32.dp
                     )
                     Spacer(Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(campaign.clan.clanName, style = MaterialTheme.typography.headlineMedium, color = PaleGold)
                         Text(
-                            "${campaign.clan.allegianceType.label} • Tier ${campaign.clan.tier}",
+                            "${campaign.clan.allegianceType.label} • Tier ${campaign.clan.tier} • Yr ${campaign.currentYear}",
                             style = MaterialTheme.typography.bodyMedium,
                             color = AgedScroll
                         )
@@ -103,10 +125,11 @@ fun PartyAndClanScreen(
                     ResourcePill(icon = Icons.Default.MonetizationOn, value = "${campaign.playerGold}", tint = BurnishedGold)
                 }
 
-                PrimaryTabRow(
+                PrimaryScrollableTabRow(
                     selectedTabIndex = selectedTab,
                     containerColor = ForgedIron,
-                    contentColor = BurnishedGold
+                    contentColor = BurnishedGold,
+                    edgePadding = 8.dp
                 ) {
                     tabs.forEachIndexed { idx, title ->
                         Tab(
@@ -139,15 +162,34 @@ fun PartyAndClanScreen(
                     onExecuteLord = onExecuteLord
                 )
                 1 -> InventoryAndCheatTab(campaign, onCheatAddDenars, onEquipOwnedGear)
-                2 -> HeroAndGearTab(campaign, onUpgradeHeroSkill, onEquipOwnedGear)
+                2 -> BannerlordHeroSheet(
+                    campaign = campaign,
+                    onInvestAttribute = onInvestAttribute,
+                    onInvestFocus = onInvestFocus,
+                    onUnlockPerk = onUnlockPerk,
+                    onEquipOwnedGear = onEquipOwnedGear
+                )
                 3 -> ClanAndFiefsTab(
                     campaign = campaign,
                     onClaimQuest = onClaimQuest,
                     onAssignCaptain = onAssignCaptain,
                     onDispatchCommander = onDispatchCommander,
-                    onRecallCommander = onRecallCommander
+                    onRecallCommander = onRecallCommander,
+                    onAssignClanRole = onAssignClanRole,
+                    onSpendIntimateTime = onSpendIntimateTime,
+                    onRecallCaravan = onRecallCaravan,
+                    onOpenBannerCustomizer = onOpenBannerCustomizer,
+                    onEstablishClan = onEstablishClan,
+                    onGrantFiefToCompanion = onGrantFiefToCompanion
                 )
-                4 -> KingdomsAndChronicleTab(
+                4 -> NoblesDirectoryTab(
+                    campaign = campaign,
+                    onGiftNoble = onGiftNoble,
+                    onProposeMarriage = onProposeMarriage,
+                    onPersuadeDefection = onPersuadeDefection,
+                    onTalkToNoble = onTalkToNoble
+                )
+                5 -> KingdomsAndChronicleTab(
                     campaign = campaign,
                     onJoinMercenary = onJoinMercenary,
                     onSwearVassal = onSwearVassal,
@@ -313,127 +355,7 @@ private fun PartyRosterTab(
     }
 }
 
-@Composable
-private fun HeroAndGearTab(
-    campaign: CampaignState,
-    onUpgradeHeroSkill: (String) -> Unit,
-    onEquipOwnedGear: (String) -> Unit
-) {
-    val hero = campaign.hero
-    val nextXp = CampaignEngine.xpForNextHeroLevel(hero.level)
-
-    LazyColumn(
-        contentPadding = PaddingValues(14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        modifier = Modifier.fillMaxSize()
-    ) {
-        item {
-            WarPanelCard(modifier = Modifier.fillMaxWidth()) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Image(
-                        painter = painterResource(id = R.drawable.img_warlord_portrait_1796799554652),
-                        contentDescription = hero.name,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .size(64.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .border(1.5.dp, BurnishedGold, RoundedCornerShape(10.dp))
-                    )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("${hero.name} — Level ${hero.level}", style = MaterialTheme.typography.headlineSmall, color = PaleGold)
-                        Text("${hero.culture.displayName}  •  ${hero.background.title}", style = MaterialTheme.typography.bodyMedium, color = AgedScroll)
-                    }
-                }
-                Spacer(Modifier.height(10.dp))
-                LinearProgressIndicator(
-                    progress = { (hero.xp.toFloat() / nextXp).coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
-                    color = BurnishedGold,
-                    trackColor = ObsidianNight
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    "XP ${hero.xp}/$nextXp  •  HP ${hero.currentHp}/${hero.maxHp}  •  Skill Points: ${hero.skillPoints}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = BurnishedGold
-                )
-            }
-        }
-
-        // Fame, Dread, Rank Title & Charisma Impact
-        item {
-            val rankTitle = CampaignEngine.fameRankTitle(hero.fame)
-            val fameBonus = DiplomacyEngine.fameMultiplier(hero.fame)
-            WarPanelCard(modifier = Modifier.fillMaxWidth(), borderColor = BurnishedGold) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Icon(Icons.Default.EmojiEvents, contentDescription = null, tint = BurnishedGold, modifier = Modifier.size(28.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Fame: ${hero.fame} ($rankTitle)  •  Dread: ${campaign.dread}", style = MaterialTheme.typography.titleMedium, color = PaleGold)
-                        Text(
-                            "Persuasion Bonus: +${fameBonus}%  •  Tournament Wins: ${hero.tournamentWins}  •  Executed Lords: ${campaign.executedLords.size}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = FrostCyan
-                        )
-                    }
-                }
-            }
-        }
-
-        val skills = listOf(
-            Triple("charisma", "Charisma", "${hero.charisma} (+7% Persuasion, +Companion Cap, Better Ransom)"),
-            Triple("leadership", "Leadership", "${hero.leadership} (+Party Size & Morale)"),
-            Triple("tactics", "Tactics", "${hero.tactics} (+Auto-Resolve & Battle Edge)"),
-            Triple("steward", "Steward", "${hero.steward} (-Troop Wages & +Party Cap)"),
-            Triple("trade", "Trade", "${hero.trade} (Better Buy/Sell Margins)"),
-            Triple("medicine", "Medicine", "${hero.medicine} (+Wounded Survival & Healing)"),
-            Triple("prowess", "Combat Prowess", "${hero.prowess} (+2D Battle Hero Damage)")
-        )
-
-        items(skills) { (key, title, desc) ->
-            WarPanelCard(modifier = Modifier.fillMaxWidth()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(title, style = MaterialTheme.typography.titleMedium, color = PaleGold)
-                        Text(desc, style = MaterialTheme.typography.bodyMedium, color = AgedScroll)
-                    }
-                    Button(
-                        onClick = {
-                            SoundManager.playUiClick()
-                            onUpgradeHeroSkill(key)
-                        },
-                        enabled = hero.skillPoints > 0,
-                        colors = ButtonDefaults.buttonColors(containerColor = BurnishedGold, contentColor = ObsidianNight)
-                    ) {
-                        Text("+1")
-                    }
-                }
-            }
-        }
-
-        item {
-            Text("OWNED WARGEAR & MOUNT", style = MaterialTheme.typography.labelLarge, color = BurnishedGold)
-        }
-
-        items(campaign.ownedEquipmentIds) { eqId ->
-            val item = WorldCatalog.equipmentCatalog[eqId] ?: return@items
-            val equipped = eqId == hero.weaponId || eqId == hero.armorId || eqId == hero.shieldId || eqId == hero.mountId
-            WarPanelCard(modifier = Modifier.fillMaxWidth()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("${item.name} (${item.slot.label})", style = MaterialTheme.typography.titleMedium, color = PaleGold)
-                        Text(item.description, style = MaterialTheme.typography.bodyMedium, color = AgedScroll)
-                    }
-                    OutlinedButton(
-                        onClick = { onEquipOwnedGear(eqId) },
-                        enabled = !equipped
-                    ) {
-                        Text(if (equipped) "Equipped" else "Equip", color = if (equipped) AgedScroll else BurnishedGold)
-                    }
-                }
-            }
-        }
-    }
-}
+// Hero tab moved to BannerlordHeroSheet.kt
 
 @Composable
 private fun ClanAndFiefsTab(
@@ -441,7 +363,13 @@ private fun ClanAndFiefsTab(
     onClaimQuest: (String) -> Unit,
     onAssignCaptain: (String, TroopFormation?) -> Unit,
     onDispatchCommander: (String) -> Unit,
-    onRecallCommander: (String) -> Unit
+    onRecallCommander: (String) -> Unit,
+    onAssignClanRole: (ClanRole, String) -> Unit,
+    onSpendIntimateTime: () -> Unit,
+    onRecallCaravan: (String) -> Unit,
+    onOpenBannerCustomizer: () -> Unit,
+    onEstablishClan: () -> Unit,
+    onGrantFiefToCompanion: (String, String) -> Unit
 ) {
     val nextRenown = CampaignEngine.renownForNextClanTier(campaign.clan.tier)
     val ownedFiefs = campaign.settlements.filter { it.ownedByPlayer }
@@ -453,7 +381,33 @@ private fun ClanAndFiefsTab(
     ) {
         item {
             WarPanelCard(modifier = Modifier.fillMaxWidth()) {
-                Text("${campaign.clan.clanName} — Tier ${campaign.clan.tier}", style = MaterialTheme.typography.titleLarge, color = PaleGold)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    HeraldicBannerIcon(
+                        sigil = campaign.clan.bannerSigil ?: campaign.hero.sigil,
+                        bannerColorHex = campaign.hero.bannerColorHex,
+                        secondaryColorHex = campaign.hero.bannerSecondaryColorHex,
+                        size = 40.dp
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "${campaign.clan.clanName} — Tier ${campaign.clan.tier}" + if (!campaign.clan.clanFounded) " (Unfounded)" else "",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = PaleGold
+                        )
+                        Text(
+                            "Rank: ${CampaignEngine.vassalRankTitle(campaign.clan.vassalMerit)} (${campaign.clan.vassalMerit} Merit) • Vassal Houses: ${campaign.clan.vassalClansCreated}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = FrostCyan
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = { SoundManager.playUiClick(); onOpenBannerCustomizer() },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier.testTag("clan_customize_banner_button")
+                    ) {
+                        Text("Edit Banner", color = BurnishedGold, style = MaterialTheme.typography.labelSmall)
+                    }
+                }
                 Spacer(Modifier.height(6.dp))
                 LinearProgressIndicator(
                     progress = { (campaign.clan.renown.toFloat() / nextRenown).coerceIn(0f, 1f) },
@@ -467,8 +421,24 @@ private fun ClanAndFiefsTab(
                     style = MaterialTheme.typography.labelMedium,
                     color = BurnishedGold
                 )
+                if (!campaign.clan.clanFounded) {
+                    Spacer(Modifier.height(8.dp))
+                    Button(
+                        onClick = { SoundManager.playVictoryFanfare(); onEstablishClan() },
+                        colors = ButtonDefaults.buttonColors(containerColor = BurnishedGold, contentColor = ObsidianNight),
+                        modifier = Modifier.fillMaxWidth().testTag("clan_establish_button")
+                    ) {
+                        Text("Establish Clan Banner (Tier 1)", fontWeight = FontWeight.Bold)
+                    }
+                }
             }
         }
+
+        clanRolesAndFamilySection(
+            campaign = campaign,
+            onAssignClanRole = onAssignClanRole,
+            onSpendIntimateTime = onSpendIntimateTime
+        )
 
         npcCommandersSection(
             campaign = campaign,
@@ -478,19 +448,67 @@ private fun ClanAndFiefsTab(
         )
 
         item {
+            Text("TRADE CARAVANS (${campaign.clan.caravans.count { it.isActive }}/${1 + campaign.clan.tier})", style = MaterialTheme.typography.labelLarge, color = FrostCyan)
+        }
+        if (campaign.clan.caravans.none { it.isActive }) {
+            item {
+                WarPanelCard(modifier = Modifier.fillMaxWidth()) {
+                    Text("No active caravans. Visit a Town Keep & Guild tab to dispatch a Companion Caravan.", color = AgedScroll)
+                }
+            }
+        } else {
+            items(campaign.clan.caravans.filter { it.isActive }, key = { it.id }) { car ->
+                val curTown = campaign.settlements.firstOrNull { it.id == car.currentTownId }?.name ?: car.currentTownId
+                val tgtTown = campaign.settlements.firstOrNull { it.id == car.targetTownId }?.name ?: car.targetTownId
+                WarPanelCard(modifier = Modifier.fillMaxWidth(), borderColor = FrostCyan.copy(alpha = 0.7f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "${car.leaderName}'s ${if (car.isElite) "Elite " else ""}Caravan",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = PaleGold
+                            )
+                            Text(
+                                "Route: $curTown -> $tgtTown  •  Guards: ${car.troopsCount}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = AgedScroll
+                            )
+                            Text(
+                                "Total Earned: +${car.totalProfitEarned}g (Last Trade: +${car.lastArrivalProfit}g)",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = ForestEmerald
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = { SoundManager.playCoins(); onRecallCaravan(car.id) },
+                            modifier = Modifier.testTag("recall_caravan_${car.id}")
+                        ) {
+                            Text("Recall", color = BurnishedGold)
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
             Text("WORKSHOPS (${campaign.clan.workshops.size}/${1 + campaign.clan.tier})", style = MaterialTheme.typography.labelLarge, color = BurnishedGold)
         }
         if (campaign.clan.workshops.isEmpty()) {
             item {
                 WarPanelCard(modifier = Modifier.fillMaxWidth()) {
-                    Text("No workshops owned yet. Purchase them in Town Keeps for daily income.", color = AgedScroll)
+                    Text("No workshops owned yet. Purchase existing workshop plots inside Town Keeps.", color = AgedScroll)
                 }
             }
         } else {
             items(campaign.clan.workshops, key = { it.id }) { ws ->
                 WarPanelCard(modifier = Modifier.fillMaxWidth()) {
                     Text("${ws.type.label} in ${ws.townName}", style = MaterialTheme.typography.titleMedium, color = PaleGold)
-                    Text("Income: +${ws.dailyProfit} Denars/day", style = MaterialTheme.typography.bodyMedium, color = ForestEmerald)
+                    Text(
+                        if (ws.haltedReason != null) "Halted: ${ws.haltedReason}"
+                        else "Income: +${ws.dailyProfit} Denars/day  •  Warehouse In ${ws.storedInput} / Out ${ws.storedOutput}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (ws.haltedReason != null) CrimsonBanner else ForestEmerald
+                    )
                 }
             }
         }
@@ -505,10 +523,29 @@ private fun ClanAndFiefsTab(
                 }
             }
         } else {
+            val canGrantFief = campaign.clan.allegianceType == AllegianceType.RULER && campaign.clan.companionIds.isNotEmpty()
             items(ownedFiefs, key = { it.id }) { fief ->
                 WarPanelCard(modifier = Modifier.fillMaxWidth()) {
                     Text("${fief.name} (${fief.type.label})", style = MaterialTheme.typography.titleMedium, color = PaleGold)
                     Text("Prosperity: ${fief.prosperity}  •  Garrison: ${fief.garrison.sumOf { it.healthyCount }}", color = AgedScroll)
+                    if (canGrantFief && fief.type != SettlementType.VILLAGE) {
+                        Spacer(Modifier.height(6.dp))
+                        Text("Elevate Companion to Vassal Warchief (+30 Renown, +25 Inf):", style = MaterialTheme.typography.labelSmall, color = FrostCyan)
+                        Spacer(Modifier.height(4.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            campaign.clan.companionIds.take(3).forEach { cid ->
+                                val comp = WorldCatalog.findCommander(campaign, cid) ?: return@forEach
+                                OutlinedButton(
+                                    onClick = { SoundManager.playVictoryFanfare(); onGrantFiefToCompanion(fief.id, cid) },
+                                    enabled = campaign.playerGold >= 500,
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                    modifier = Modifier.testTag("grant_fief_${fief.id}_$cid")
+                                ) {
+                                    Text("Grant to ${comp.name.split(" ").first()} (500g)", style = MaterialTheme.typography.labelSmall, color = BurnishedGold)
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

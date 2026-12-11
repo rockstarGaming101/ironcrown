@@ -308,6 +308,13 @@ object CalradiaNavGraph {
     fun isPointOnBridge(x: Float, y: Float): Boolean =
         bridges.any { b -> distToSegment(x, y, b.x1, b.y1, b.x2, b.y2) <= b.halfWidth }
 
+    fun isPointNearRoad(x: Float, y: Float, maxDist: Float = 28f): Boolean =
+        roadEdges.any { edge ->
+            val a = nodeMap[edge.a] ?: return@any false
+            val b = nodeMap[edge.b] ?: return@any false
+            distToSegment(x, y, a.x, a.y, b.x, b.y) <= maxDist
+        }
+
     private fun isInInlandLake(x: Float, y: Float): Boolean {
         // Battanian Loch oval center (1140, 685), rx ~58, ry ~46
         val dxLoch = (x - 1140f) / 56f

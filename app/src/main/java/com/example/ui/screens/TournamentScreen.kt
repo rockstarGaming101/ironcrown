@@ -27,6 +27,7 @@ import androidx.compose.ui.res.painterResource
 import com.example.R
 import com.example.audio.SoundManager
 import com.example.data.WorldCatalog
+import com.example.engine.CampaignEngine
 import com.example.model.CampaignState
 import com.example.model.TournamentSession
 import com.example.ui.components.ResourcePill
@@ -119,16 +120,22 @@ fun TournamentScreen(
                 }
             }
 
-            // Grand Prize Banner
+            // Grand Prize & Fame Standing Banner
+            val fameTier = CampaignEngine.fameTierInfo(campaign.hero.fame)
             WarPanelCard(modifier = Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Icon(Icons.Default.EmojiEvents, contentDescription = "Champion Prize", tint = BurnishedGold, modifier = Modifier.size(34.dp))
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text("Grand Champion Prize", style = MaterialTheme.typography.titleLarge, color = PaleGold)
                         Text(
-                            "${prizeItem?.name ?: "Noble Wargear"} + ${session.prizeGold} Denars + ${session.prizeFame} Fame",
+                            "${prizeItem?.name ?: "Noble Wargear"} + ${session.prizeGold + fameTier.tournamentPurseBonus} Denars + ${session.prizeFame} Fame",
                             style = MaterialTheme.typography.bodyMedium,
                             color = BurnishedGold
+                        )
+                        Text(
+                            "Fame Rank: ${fameTier.rankTitle} (${campaign.hero.fame} Fame • +${fameTier.tournamentPurseBonus}g Purse Bonus)",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = FrostCyan
                         )
                     }
                 }

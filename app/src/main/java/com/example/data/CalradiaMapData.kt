@@ -96,14 +96,14 @@ object CalradiaMapData {
             Seed("bat_pen_cannoc", "Pen Cannoc", SettlementType.TOWN, CultureId.BATTANIA, "fac_battania", "Chieftain Pryndor", 1070f, 975f, TradeGoodId.WOOL),
 
             // Battania Castles
-            Seed("bat_pendraic", "Pendraic Castle", SettlementType.CASTLE, CultureId.BATTANIA, "fac_battania", "Lord Mengus", 945f, 460f, TradeGoodId.HARDWOOD),
-            Seed("bat_llanoc_hen", "Llanoc Hen Castle", SettlementType.CASTLE, CultureId.BATTANIA, "fac_battania", "Lord Aradun", 1165f, 405f, TradeGoodId.FUR),
-            Seed("bat_rhemtoil", "Rhemtoil Castle", SettlementType.CASTLE, CultureId.BATTANIA, "fac_battania", "Lord Branoc", 930f, 620f, TradeGoodId.WOOL),
-            Seed("bat_flintolg", "Flintolg Castle", SettlementType.CASTLE, CultureId.BATTANIA, "fac_battania", "Lord Melidir", 1345f, 635f, TradeGoodId.IRON_ORE),
-            Seed("bat_ab_comer", "Ab Comer Castle", SettlementType.CASTLE, CultureId.BATTANIA, "fac_battania", "Lord Fergus", 965f, 860f, TradeGoodId.HARDWOOD),
-            Seed("bat_uthelaim", "Uthelaim Castle", SettlementType.CASTLE, CultureId.BATTANIA, "fac_battania", "Lord Seor", 1360f, 765f, TradeGoodId.WOOL),
-            Seed("bat_druimmor", "Druimmor Castle", SettlementType.CASTLE, CultureId.BATTANIA, "fac_battania", "Lord Muir", 1290f, 895f, TradeGoodId.GRAIN),
-            Seed("bat_aster", "Aster Castle", SettlementType.CASTLE, CultureId.BATTANIA, "fac_battania", "Lord Gwyn", 1190f, 995f, TradeGoodId.IRON_ORE),
+            Seed("bat_pendraic", "Pendraic Castle", SettlementType.CASTLE, CultureId.BATTANIA, "fac_battania", "Warchief Mengus", 945f, 460f, TradeGoodId.HARDWOOD),
+            Seed("bat_llanoc_hen", "Llanoc Hen Castle", SettlementType.CASTLE, CultureId.BATTANIA, "fac_battania", "Warchief Aradun", 1165f, 405f, TradeGoodId.FUR),
+            Seed("bat_rhemtoil", "Rhemtoil Castle", SettlementType.CASTLE, CultureId.BATTANIA, "fac_battania", "Warchief Branoc", 930f, 620f, TradeGoodId.WOOL),
+            Seed("bat_flintolg", "Flintolg Castle", SettlementType.CASTLE, CultureId.BATTANIA, "fac_battania", "Warchief Melidir", 1345f, 635f, TradeGoodId.IRON_ORE),
+            Seed("bat_ab_comer", "Ab Comer Castle", SettlementType.CASTLE, CultureId.BATTANIA, "fac_battania", "Warchief Fergus", 965f, 860f, TradeGoodId.HARDWOOD),
+            Seed("bat_uthelaim", "Uthelaim Castle", SettlementType.CASTLE, CultureId.BATTANIA, "fac_battania", "Warchief Seor", 1360f, 765f, TradeGoodId.WOOL),
+            Seed("bat_druimmor", "Druimmor Castle", SettlementType.CASTLE, CultureId.BATTANIA, "fac_battania", "Warchief Muir", 1290f, 895f, TradeGoodId.GRAIN),
+            Seed("bat_aster", "Aster Castle", SettlementType.CASTLE, CultureId.BATTANIA, "fac_battania", "Warchief Gwyn", 1190f, 995f, TradeGoodId.IRON_ORE),
 
             // Battania Villages
             Seed("bat_v_pendraic", "Pendraic", SettlementType.VILLAGE, CultureId.BATTANIA, "fac_battania", "Elder Pen", 895f, 520f, TradeGoodId.HARDWOOD, "bat_pendraic"),
@@ -362,7 +362,25 @@ object CalradiaMapData {
             val tavernMercs = if (seed.type == SettlementType.TOWN) {
                 listOf(PartyTroopStack("merc_sellsword", 5 + Random.nextInt(5)))
             } else emptyList()
-            val recruitPool = mapOf(starterRecruitFor(seed.culture) to (5 + Random.nextInt(6)))
+            val baseRecruit = starterRecruitFor(seed.culture)
+            val nobleRecruit = WorldCatalog.nobleRecruitFor(seed.culture)
+            val tier2Regional = WorldCatalog.troops[baseRecruit]?.upgradeOptions?.firstOrNull()
+            val isCastleBoundVillage = seed.type == SettlementType.VILLAGE && seed.boundTown?.let { bId ->
+                seeds.firstOrNull { it.id == bId }?.type == SettlementType.CASTLE
+            } == true
+            val recruitPool = buildMap<String, Int> {
+                put(baseRecruit, 5 + Random.nextInt(6))
+                if (tier2Regional != null && seed.type != SettlementType.VILLAGE) {
+                    put(tier2Regional, 2 + Random.nextInt(3))
+                }
+                if (seed.type == SettlementType.CASTLE || isCastleBoundVillage || (seed.type == SettlementType.TOWN && prosperity >= 5000)) {
+                    put(nobleRecruit, 2 + Random.nextInt(3))
+                }
+            }
+
+            val workshops = if (seed.type == SettlementType.TOWN) {
+                SmithingAndWorkshopCatalog.buildInitialTownWorkshops(seed.id, seed.name, seed.culture, seed.good)
+            } else emptyList()
 
             Settlement(
                 id = seed.id,
@@ -387,7 +405,8 @@ object CalradiaMapData {
                 wallLevel = if (seed.type == SettlementType.TOWN) 2 else 1,
                 recruitPool = recruitPool,
                 tavernCompanionIds = tavernCompanions,
-                tavernMercenaries = tavernMercs
+                tavernMercenaries = tavernMercs,
+                workshops = workshops
             )
         }
     }

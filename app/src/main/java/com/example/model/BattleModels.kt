@@ -3,6 +3,7 @@ package com.example.model
 enum class BattleType(val label: String) {
     FIELD_BATTLE("Open Field Battle"),
     SIEGE_ASSAULT("Siege Assault"),
+    SIEGE_DEFENSE("Castle & Town Defense"),
     BANDIT_AMBUSH("Raider Skirmish"),
     TOURNAMENT("Grand Arena Tournament")
 }
@@ -98,7 +99,18 @@ data class BattleUnit(
     val hitFlashTimer: Float = 0f,
     val colorHex: Long,
     val alive: Boolean = true,
-    val culture: CultureId? = null
+    val culture: CultureId? = null,
+    val ammo: Int = 0,
+    val maxAmmo: Int = 0,
+    val weaponKind: WeaponKind = WeaponKind.ONE_HANDED,
+    val volleyPhaseOffset: Float = 0f,
+    val teamId: Int = if (isPlayerTeam) 0 else 1,
+    val isCommanderLord: Boolean = false,
+    val isRouting: Boolean = false,
+    val escaped: Boolean = false,
+    val slainInBattle: Boolean = false,
+    val secondaryColorHex: Long = 0xFFD7AF5AL,
+    val bannerSigil: BannerSigil? = null
 )
 
 data class BattleParticle(
@@ -128,7 +140,12 @@ data class BattleProjectile(
     val vx: Float,
     val vy: Float,
     val damage: Float,
-    val lifeRemaining: Float
+    val lifeRemaining: Float,
+    val startX: Float = x,
+    val startY: Float = y,
+    val zHeight: Float = 0f,
+    val vz: Float = 0f,
+    val teamId: Int = if (isPlayerTeam) 0 else 1
 )
 
 data class BattleObstacle(
@@ -181,7 +198,11 @@ data class BattleResult(
     val influenceGained: Int,
     val heroXpGained: Int,
     val troopXpGained: Int,
-    val capturedLord: CapturedLord? = null
+    val capturedLord: CapturedLord? = null,
+    val heroFatalBlow: Boolean = false,
+    val enemyCommanderEscaped: Boolean = false,
+    val enemyCommanderSlainInBattle: Boolean = false,
+    val participatingRulerIds: List<String> = emptyList()
 )
 
 data class BattleState(
@@ -190,8 +211,8 @@ data class BattleState(
     val enemyPartyId: String?,
     val settlementId: String?,
     val enemyFactionId: String?,
-    val arenaWidth: Float = 1600f,
-    val arenaHeight: Float = 1000f,
+    val arenaWidth: Float = 2400f,
+    val arenaHeight: Float = 1500f,
     val units: List<BattleUnit>,
     val projectiles: List<BattleProjectile> = emptyList(),
     val particles: List<BattleParticle> = emptyList(),
@@ -209,15 +230,32 @@ data class BattleState(
     val heroSpecialCooldown: Float = 0f,
     val screenShakeTimer: Float = 0f,
     val battleSpeed: Int = 1,
+    val isPaused: Boolean = false,
     val elapsedSeconds: Float = 0f,
     val isDeploymentPhase: Boolean = false,
     val isFinished: Boolean = false,
     val playerWon: Boolean = false,
     val killFeed: List<String> = emptyList(),
     val initialEnemyStacks: List<PartyTroopStack> = emptyList(),
-    val initialPlayerStacks: List<PartyTroopStack> = emptyList()
+    val initialPlayerStacks: List<PartyTroopStack> = emptyList(),
+    val playerReserveQueue: List<String> = emptyList(),
+    val enemyReserveQueue: List<String> = emptyList(),
+    val reinforcementWaveTimer: Float = 6.0f,
+    val enemyTotalPoolCount: Int = 0,
+    val playerTotalPoolCount: Int = 0,
+    val tacticalOverview: Boolean = false,
+    val enemyFactionColorHex: Long = 0xFFB23A36L,
+    val enemyCulture: CultureId? = null,
+    val playerColorHex: Long = 0xFF3E6F9EL,
+    val playerCulture: CultureId? = null,
+    val arenaZoom: Float = 1.0f,
+    val volleySyncTimer: Float = 0f,
+    val hasEscapeZones: Boolean = false,
+    val playerInEscapeZone: Boolean = false,
+    val participatingRulerIds: List<String> = emptyList()
 ) {
-    val playerAliveCount: Int get() = units.count { it.isPlayerTeam && it.alive }
-    val enemyAliveCount: Int get() = units.count { !it.isPlayerTeam && it.alive }
+    val playerAliveCount: Int get() = units.count { it.isPlayerTeam && it.alive } + playerReserveQueue.size
+    val enemyAliveCount: Int get() = units.count { !it.isPlayerTeam && it.alive } + enemyReserveQueue.size
+    val activeFieldUnits: Int get() = units.count { it.alive }
     val heroUnit: BattleUnit? get() = units.firstOrNull { it.isHero }
 }

@@ -1,10 +1,13 @@
 package com.example.audio
 
+import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import android.media.MediaPlayer
+import com.example.R
 import java.util.concurrent.Executors
-import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.sin
@@ -21,6 +24,29 @@ object SoundManager {
 
     private const val SAMPLE_RATE = 22050
     private val sfxExecutor = Executors.newFixedThreadPool(3)
+    private val musicLock = Any()
+
+    private var appContext: Context? = null
+    private var mediaPlayer: MediaPlayer? = null
+    private var activeResId: Int = 0
+
+    private val lastClashMs = AtomicLong(0L)
+    private val lastArrowMs = AtomicLong(0L)
+    private val lastBlockMs = AtomicLong(0L)
+    private val lastSwingMs = AtomicLong(0L)
+    private val lastBashMs = AtomicLong(0L)
+    private val lastDeathMs = AtomicLong(0L)
+    private val lastChargeMs = AtomicLong(0L)
+
+    @Volatile
+    var isPlayerMarching: Boolean = false
+
+    @Volatile
+    var isInsideSettlement: Boolean = false
+        set(value) {
+            field = value
+            updateMusicVolume()
+        }
 
     @Volatile
     var isMuted: Boolean = false
@@ -40,13 +66,16 @@ object SoundManager {
     @Volatile
     private var isAppBackgrounded: Boolean = false
 
-    private val musicRunning = AtomicBoolean(false)
-    private var musicThread: Thread? = null
+    fun init(context: Context) {
+        val ctx = context.applicationContext ?: context
+        val needsStart = appContext == null
+        appContext = ctx
+        if (needsStart && !isMuted && !isAppBackgrounded && desiredMode != MusicMode.NONE) {
+            ensureMusicRunning()
+        }
+    }
 
     fun setMusicMode(mode: MusicMode) {
-        if (desiredMode == mode && (musicRunning.get() || isMuted || isAppBackgrounded || mode == MusicMode.NONE)) {
-            return
-        }
         desiredMode = mode
         if (mode == MusicMode.NONE || isMuted || isAppBackgrounded) {
             stopMusicLoopOnly()
@@ -57,7 +86,14 @@ object SoundManager {
 
     fun onAppPaused() {
         isAppBackgrounded = true
-        stopMusicLoopOnly()
+        synchronized(musicLock) {
+            try {
+                if (mediaPlayer?.isPlaying == true) {
+                    mediaPlayer?.pause()
+                }
+            } catch (_: Throwable) {
+            }
+        }
     }
 
     fun onAppResumed() {
@@ -67,128 +103,91 @@ object SoundManager {
         }
     }
 
-    private fun ensureMusicRunning() {
-        if (musicRunning.compareAndSet(false, true)) {
-            val thread = Thread({
-                runMusicLoop()
-            }, "IroncrownMusicThread").apply {
-                isDaemon = true
+    private fun resIdForMode(mode: MusicMode): Int = when (mode) {
+        MusicMode.TITLE -> R.raw.music_title
+        MusicMode.CAMPAIGN -> R.raw.music_campaign
+        MusicMode.BATTLE -> R.raw.music_battle
+        MusicMode.NONE -> 0
+    }
+
+    private fun updateMusicVolume() {
+        synchronized(musicLock) {
+            val vol = when {
+                desiredMode == MusicMode.BATTLE -> 0.34f
+                isInsideSettlement -> 0.28f
+                else -> 0.42f
             }
-            musicThread = thread
-            thread.start()
+            try {
+                mediaPlayer?.setVolume(vol, vol)
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    private fun ensureMusicRunning() {
+        val ctx = appContext ?: return
+        val targetRes = resIdForMode(desiredMode)
+        if (targetRes == 0) {
+            stopMusicLoopOnly()
+            return
+        }
+        synchronized(musicLock) {
+            try {
+                if (mediaPlayer != null && activeResId == targetRes) {
+                    if (mediaPlayer?.isPlaying != true) {
+                        mediaPlayer?.start()
+                    }
+                    updateMusicVolume()
+                    return
+                }
+                mediaPlayer?.run {
+                    try {
+                        if (isPlaying) stop()
+                    } catch (_: Throwable) {
+                    }
+                    release()
+                }
+                mediaPlayer = null
+                activeResId = 0
+
+                val player = MediaPlayer.create(ctx, targetRes) ?: return
+                player.isLooping = true
+                val vol = when {
+                    desiredMode == MusicMode.BATTLE -> 0.34f
+                    isInsideSettlement -> 0.28f
+                    else -> 0.42f
+                }
+                player.setVolume(vol, vol)
+                player.start()
+                mediaPlayer = player
+                activeResId = targetRes
+            } catch (_: Throwable) {
+                activeResId = 0
+                mediaPlayer = null
+            }
         }
     }
 
     private fun stopMusicLoopOnly() {
-        musicRunning.set(false)
-        musicThread?.interrupt()
-        musicThread = null
-    }
-
-    private fun runMusicLoop() {
-        var track: AudioTrack? = null
-        try {
-            val minBuf = AudioTrack.getMinBufferSize(
-                SAMPLE_RATE,
-                AudioFormat.CHANNEL_OUT_MONO,
-                AudioFormat.ENCODING_PCM_16BIT
-            ).coerceAtLeast(4096)
-            val bufferBytes = maxOf(minBuf, SAMPLE_RATE) // ~0.5s buffer
-
-            track = AudioTrack.Builder()
-                .setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_GAME)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                        .build()
-                )
-                .setAudioFormat(
-                    AudioFormat.Builder()
-                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                        .setSampleRate(SAMPLE_RATE)
-                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                        .build()
-                )
-                .setBufferSizeInBytes(bufferBytes)
-                .setTransferMode(AudioTrack.MODE_STREAM)
-                .build()
-
-            track.play()
-
-            val chunkFrames = SAMPLE_RATE / 4 // 0.25s chunks
-            val chunk = ShortArray(chunkFrames)
-            var sampleCursor = 0L
-
-            // D Dorian medieval progression frequencies (Hz)
-            val campaignMelody = doubleArrayOf(
-                293.66, 349.23, 440.00, 392.00, 349.23, 329.63, 293.66, 261.63,
-                293.66, 392.00, 440.00, 523.25, 440.00, 392.00, 349.23, 329.63
-            )
-            val campaignBass = doubleArrayOf(146.83, 146.83, 130.81, 130.81, 116.54, 116.54, 130.81, 146.83)
-
-            val battleMelody = doubleArrayOf(
-                146.83, 220.00, 146.83, 261.63, 146.83, 220.00, 196.00, 174.61,
-                146.83, 220.00, 293.66, 261.63, 220.00, 196.00, 174.61, 164.81
-            )
-
-            while (musicRunning.get() && !isMuted && !isAppBackgrounded && desiredMode != MusicMode.NONE) {
-                val mode = desiredMode
-                val noteDuration = if (mode == MusicMode.BATTLE) 0.28 else 0.50
-                val bassDuration = noteDuration * 2.0
-
-                for (i in 0 until chunkFrames) {
-                    val globalT = (sampleCursor + i).toDouble() / SAMPLE_RATE
-                    val noteIdx = ((globalT / noteDuration).toInt()) % campaignMelody.size
-                    val noteLocalT = globalT % noteDuration
-                    val bassIdx = ((globalT / bassDuration).toInt()) % campaignBass.size
-                    val bassLocalT = globalT % bassDuration
-
-                    val signal = when (mode) {
-                        MusicMode.BATTLE -> {
-                            val freq = battleMelody[noteIdx]
-                            val harp = (sin(2.0 * PI * freq * globalT) + 0.45 * sin(2.0 * PI * freq * 2.0 * globalT)) *
-                                exp(-noteLocalT * 6.5)
-                            val lowPad = sin(2.0 * PI * 73.42 * globalT) * 0.42
-                            // War drum pulse every beat
-                            val drum = if (noteLocalT < 0.14) {
-                                sin(2.0 * PI * (95.0 * exp(-noteLocalT * 10.0)) * noteLocalT) * exp(-noteLocalT * 16.0) * 0.7
-                            } else 0.0
-                            (harp * 0.34 + lowPad * 0.35 + drum) * 4200.0
-                        }
-                        MusicMode.TITLE -> {
-                            val freq = campaignMelody[noteIdx]
-                            val lute = (sin(2.0 * PI * freq * globalT) + 0.35 * sin(2.0 * PI * freq * 2.0 * globalT)) *
-                                exp(-noteLocalT * 4.0)
-                            val drone = (sin(2.0 * PI * campaignBass[bassIdx] * globalT) +
-                                0.5 * sin(2.0 * PI * (campaignBass[bassIdx] * 1.5) * globalT)) * 0.30
-                            (lute * 0.50 + drone) * 3800.0
-                        }
-                        MusicMode.CAMPAIGN -> {
-                            val freq = campaignMelody[noteIdx]
-                            val lute = (sin(2.0 * PI * freq * globalT) + 0.30 * sin(2.0 * PI * freq * 2.0 * globalT)) *
-                                exp(-noteLocalT * 4.5)
-                            val cello = sin(2.0 * PI * campaignBass[bassIdx] * globalT) *
-                                (0.25 + 0.10 * sin(2.0 * PI * 0.25 * bassLocalT))
-                            (lute * 0.45 + cello) * 3600.0
-                        }
-                        MusicMode.NONE -> 0.0
-                    }
-                    chunk[i] = signal.toInt().coerceIn(-32767, 32767).toShort()
-                }
-                sampleCursor += chunkFrames
-                val written = track.write(chunk, 0, chunk.size)
-                if (written < 0) break
-            }
-        } catch (_: Throwable) {
-            // Gracefully ignore if audio hardware is unavailable
-        } finally {
-            musicRunning.set(false)
+        synchronized(musicLock) {
             try {
-                track?.stop()
-                track?.release()
+                mediaPlayer?.let { p ->
+                    if (p.isPlaying) p.stop()
+                    p.release()
+                }
             } catch (_: Throwable) {
+            } finally {
+                mediaPlayer = null
+                activeResId = 0
             }
         }
+    }
+
+    private fun canPlayThrottled(stamp: AtomicLong, minIntervalMs: Long): Boolean {
+        val now = System.currentTimeMillis()
+        val prev = stamp.get()
+        if (now - prev < minIntervalMs) return false
+        return stamp.compareAndSet(prev, now)
     }
 
     // ---- UI & Map SFX ----
@@ -200,7 +199,7 @@ object SoundManager {
             ShortArray(len) { i ->
                 val t = i.toFloat() / SAMPLE_RATE
                 val env = exp(-t * 68f)
-                val tone = sin(2.0 * PI * (720.0 - t * 2400.0) * t).toFloat()
+                val tone = sin(2.0 * PI * (740.0 - t * 2400.0) * t).toFloat()
                 (tone * env * 12000f).toInt().coerceIn(-32767, 32767).toShort()
             }
         }
@@ -233,10 +232,10 @@ object SoundManager {
         }
     }
 
-    // ---- Combat & Campaign SFX ----
+    // ---- Combat & Campaign SFX (Throttled for 200-unit clashes) ----
 
     fun playSwordSwing() {
-        if (isMuted) return
+        if (isMuted || !canPlayThrottled(lastSwingMs, 110L)) return
         playAsync {
             val len = (SAMPLE_RATE * 0.14f).toInt()
             ShortArray(len) { i ->
@@ -250,22 +249,64 @@ object SoundManager {
     }
 
     fun playSwordClash() {
-        if (isMuted) return
+        if (isMuted || !canPlayThrottled(lastClashMs, 95L)) return
         playAsync {
-            val len = (SAMPLE_RATE * 0.20f).toInt()
+            val len = (SAMPLE_RATE * 0.18f).toInt()
+            val detune = 0.92 + Random.nextDouble() * 0.18
             ShortArray(len) { i ->
                 val t = i.toFloat() / SAMPLE_RATE
                 val env = exp(-t * 14f)
-                val ring1 = sin(2.0 * PI * 1420.0 * t).toFloat()
-                val ring2 = sin(2.0 * PI * 2180.0 * t).toFloat() * 0.6f
+                val ring1 = sin(2.0 * PI * 1420.0 * detune * t).toFloat()
+                val ring2 = sin(2.0 * PI * 2180.0 * detune * t).toFloat() * 0.6f
                 val burst = if (t < 0.03f) (Random.nextFloat() * 2f - 1f) * 0.6f else 0f
-                (((ring1 + ring2) * 0.45f + burst) * env * 16000f).toInt().coerceIn(-32767, 32767).toShort()
+                (((ring1 + ring2) * 0.45f + burst) * env * 15500f).toInt().coerceIn(-32767, 32767).toShort()
+            }
+        }
+    }
+
+    fun playHeavyBash() {
+        if (isMuted || !canPlayThrottled(lastBashMs, 140L)) return
+        playAsync {
+            val len = (SAMPLE_RATE * 0.22f).toInt()
+            ShortArray(len) { i ->
+                val t = i.toFloat() / SAMPLE_RATE
+                val env = exp(-t * 14f)
+                val boom = sin(2.0 * PI * (120.0 * exp(-t * 5f)) * t).toFloat()
+                val crunch = (Random.nextFloat() * 2f - 1f) * exp(-t * 28f) * 0.55f
+                ((boom * 0.85f + crunch) * env * 20000f).toInt().coerceIn(-32767, 32767).toShort()
+            }
+        }
+    }
+
+    fun playCavalryCharge() {
+        if (isMuted || !canPlayThrottled(lastChargeMs, 350L)) return
+        playAsync {
+            val len = (SAMPLE_RATE * 0.34f).toInt()
+            ShortArray(len) { i ->
+                val t = i.toFloat() / SAMPLE_RATE
+                val beat = (t % 0.09f)
+                val hoof = sin(2.0 * PI * 150.0 * beat).toFloat() * exp(-beat * 34f)
+                val rumble = sin(2.0 * PI * 75.0 * t).toFloat() * 0.4f
+                ((hoof * 0.75f + rumble) * exp(-t * 4f) * 16500f).toInt().coerceIn(-32767, 32767).toShort()
+            }
+        }
+    }
+
+    fun playDeathToll() {
+        if (isMuted || !canPlayThrottled(lastDeathMs, 180L)) return
+        playAsync {
+            val len = (SAMPLE_RATE * 0.14f).toInt()
+            ShortArray(len) { i ->
+                val t = i.toFloat() / SAMPLE_RATE
+                val env = exp(-t * 20f)
+                val groan = sin(2.0 * PI * (165.0 - t * 420.0) * t).toFloat()
+                (groan * env * 13000f).toInt().coerceIn(-32767, 32767).toShort()
             }
         }
     }
 
     fun playShieldBlock() {
-        if (isMuted) return
+        if (isMuted || !canPlayThrottled(lastBlockMs, 100L)) return
         playAsync {
             val len = (SAMPLE_RATE * 0.16f).toInt()
             ShortArray(len) { i ->
@@ -279,7 +320,7 @@ object SoundManager {
     }
 
     fun playArrowShoot() {
-        if (isMuted) return
+        if (isMuted || !canPlayThrottled(lastArrowMs, 115L)) return
         playAsync {
             val len = (SAMPLE_RATE * 0.13f).toInt()
             ShortArray(len) { i ->
@@ -334,6 +375,79 @@ object SoundManager {
                 val env = exp(-t * 16f)
                 val drum = sin(2.0 * PI * (110.0 * exp(-t * 6f)) * t).toFloat()
                 (drum * env * 19000f).toInt().coerceIn(-32767, 32767).toShort()
+            }
+        }
+    }
+
+    // ---- RPG & Profession Minigame SFX ----
+
+    fun playLevelUp() {
+        if (isMuted) return
+        playAsync {
+            val notes = listOf(329.63, 440.00, 523.25, 659.25)
+            val noteDur = 0.09f
+            val totalLen = (SAMPLE_RATE * 0.45f).toInt()
+            ShortArray(totalLen) { i ->
+                val t = i.toFloat() / SAMPLE_RATE
+                val idx = (t / noteDur).toInt().coerceAtMost(notes.lastIndex)
+                val localT = t - idx * noteDur
+                val wave = sin(2.0 * PI * notes[idx] * t).toFloat() + 0.35f * sin(2.0 * PI * notes[idx] * 2.0 * t).toFloat()
+                (wave * 0.5f * exp(-localT * 8f) * 15000f).toInt().coerceIn(-32767, 32767).toShort()
+            }
+        }
+    }
+
+    fun playForgeHammer() {
+        if (isMuted) return
+        playAsync {
+            val len = (SAMPLE_RATE * 0.28f).toInt()
+            ShortArray(len) { i ->
+                val t = i.toFloat() / SAMPLE_RATE
+                val ring = sin(2.0 * PI * 1980.0 * t).toFloat() + 0.6f * sin(2.0 * PI * 2970.0 * t).toFloat()
+                val anvil = sin(2.0 * PI * 420.0 * t).toFloat() * exp(-t * 18f)
+                ((ring * 0.45f + anvil * 0.6f) * exp(-t * 9f) * 17000f).toInt().coerceIn(-32767, 32767).toShort()
+            }
+        }
+    }
+
+    fun playAlePour() {
+        if (isMuted) return
+        playAsync {
+            val len = (SAMPLE_RATE * 0.16f).toInt()
+            ShortArray(len) { i ->
+                val t = i.toFloat() / SAMPLE_RATE
+                val bubbleFreq = 320.0 + sin(t * 90f) * 140.0 + t * 900.0
+                val glug = sin(2.0 * PI * bubbleFreq * t).toFloat()
+                (glug * exp(-t * 14f) * 12500f).toInt().coerceIn(-32767, 32767).toShort()
+            }
+        }
+    }
+
+    fun playHarvest() {
+        if (isMuted) return
+        playAsync {
+            val len = (SAMPLE_RATE * 0.11f).toInt()
+            ShortArray(len) { i ->
+                val t = i.toFloat() / SAMPLE_RATE
+                val swish = (Random.nextFloat() * 2f - 1f) * 0.5f
+                val snap = sin(2.0 * PI * (600.0 + t * 1400.0) * t).toFloat() * 0.5f
+                ((swish + snap) * exp(-t * 25f) * 13500f).toInt().coerceIn(-32767, 32767).toShort()
+            }
+        }
+    }
+
+    fun playMarriageBells() {
+        if (isMuted) return
+        playAsync {
+            val notes = listOf(440.00, 554.37, 659.25, 880.00)
+            val noteDur = 0.16f
+            val totalLen = (SAMPLE_RATE * 0.85f).toInt()
+            ShortArray(totalLen) { i ->
+                val t = i.toFloat() / SAMPLE_RATE
+                val idx = (t / noteDur).toInt().coerceAtMost(notes.lastIndex)
+                val localT = t - idx * noteDur
+                val bell = sin(2.0 * PI * notes[idx] * t).toFloat() + 0.5f * sin(2.0 * PI * notes[idx] * 2.0 * t).toFloat()
+                (bell * 0.45f * exp(-localT * 4.5f) * 15500f).toInt().coerceIn(-32767, 32767).toShort()
             }
         }
     }
@@ -408,7 +522,6 @@ object SoundManager {
                 val durationMs = (samples.size * 1000L) / SAMPLE_RATE + 50L
                 Thread.sleep(durationMs)
             } catch (_: Throwable) {
-                // Gracefully ignore if audio hardware is unavailable
             } finally {
                 try {
                     track?.stop()
