@@ -101,7 +101,7 @@ fun BannerlordCreationScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(ForgedIron)
-                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
             ) {
                 Row(
                     modifier = Modifier
@@ -144,8 +144,8 @@ fun BannerlordCreationScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(ForgedIron)
-                    .windowInsetsPadding(WindowInsets.navigationBars)
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 if (step > 0) {
@@ -282,20 +282,27 @@ fun BannerlordCreationScreen(
                             }
                         }
                         Spacer(Modifier.height(10.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             bannerPalette.forEach { hex ->
                                 val active = hex == selectedColor
                                 Box(
                                     modifier = Modifier
-                                        .size(36.dp)
+                                        .size(48.dp)
                                         .clip(CircleShape)
-                                        .background(Color(hex))
-                                        .border(if (active) 3.dp else 1.dp, if (active) PaleGold else IronBorder, CircleShape)
                                         .clickable {
                                             SoundManager.playUiClick()
                                             selectedColor = hex
-                                        }
-                                )
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(36.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(hex))
+                                            .border(if (active) 3.dp else 1.dp, if (active) PaleGold else IronBorder, CircleShape)
+                                    )
+                                }
                             }
                         }
                     }

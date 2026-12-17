@@ -1,0 +1,212 @@
+{
+  "rig_id": "IronCrown_Humanoid_Rig_v1",
+  "format": "glTF 2.0 skin",
+  "bone_count": 20,
+  "bones": [
+    {
+      "name": "root",
+      "parent": null,
+      "local_translation_m": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "pelvis",
+      "parent": 0,
+      "local_translation_m": [
+        0,
+        0.9,
+        0
+      ]
+    },
+    {
+      "name": "spine",
+      "parent": 1,
+      "local_translation_m": [
+        0,
+        0.2,
+        0
+      ]
+    },
+    {
+      "name": "chest",
+      "parent": 2,
+      "local_translation_m": [
+        0,
+        0.23,
+        0
+      ]
+    },
+    {
+      "name": "neck",
+      "parent": 3,
+      "local_translation_m": [
+        0,
+        0.18,
+        0
+      ]
+    },
+    {
+      "name": "head",
+      "parent": 4,
+      "local_translation_m": [
+        0,
+        0.16,
+        0
+      ]
+    },
+    {
+      "name": "clavicle_l",
+      "parent": 3,
+      "local_translation_m": [
+        -0.18,
+        0.12,
+        0
+      ]
+    },
+    {
+      "name": "upper_arm_l",
+      "parent": 6,
+      "local_translation_m": [
+        -0.18,
+        -0.02,
+        0
+      ]
+    },
+    {
+      "name": "lower_arm_l",
+      "parent": 7,
+      "local_translation_m": [
+        -0.24,
+        -0.22,
+        0
+      ]
+    },
+    {
+      "name": "hand_l",
+      "parent": 8,
+      "local_translation_m": [
+        -0.13,
+        -0.18,
+        0
+      ]
+    },
+    {
+      "name": "clavicle_r",
+      "parent": 3,
+      "local_translation_m": [
+        0.18,
+        0.12,
+        0
+      ]
+    },
+    {
+      "name": "upper_arm_r",
+      "parent": 10,
+      "local_translation_m": [
+        0.18,
+        -0.02,
+        0
+      ]
+    },
+    {
+      "name": "lower_arm_r",
+      "parent": 11,
+      "local_translation_m": [
+        0.24,
+        -0.22,
+        0
+      ]
+    },
+    {
+      "name": "hand_r",
+      "parent": 12,
+      "local_translation_m": [
+        0.13,
+        -0.18,
+        0
+      ]
+    },
+    {
+      "name": "upper_leg_l",
+      "parent": 1,
+      "local_translation_m": [
+        -0.12,
+        -0.1,
+        0
+      ]
+    },
+    {
+      "name": "lower_leg_l",
+      "parent": 14,
+      "local_translation_m": [
+        0,
+        -0.4,
+        0
+      ]
+    },
+    {
+      "name": "foot_l",
+      "parent": 15,
+      "local_translation_m": [
+        0,
+        -0.4,
+        0.08
+      ]
+    },
+    {
+      "name": "upper_leg_r",
+      "parent": 1,
+      "local_translation_m": [
+        0.12,
+        -0.1,
+        0
+      ]
+    },
+    {
+      "name": "lower_leg_r",
+      "parent": 17,
+      "local_translation_m": [
+        0,
+        -0.4,
+        0
+      ]
+    },
+    {
+      "name": "foot_r",
+      "parent": 18,
+      "local_translation_m": [
+        0,
+        -0.4,
+        0.08
+      ]
+    }
+  ],
+  "clips": {
+    "idle": "looping in-place idle/breathing",
+    "walk": "looping in-place walk cycle",
+    "run": "in-place run cycle",
+    "attack": "generic melee attack",
+    "block": "defensive block pose/action",
+    "hit": "hit reaction",
+    "death": "fall/death pose transition",
+    "bow": "bow draw/release base action",
+    "crossbow": "crossbow aim/fire base action",
+    "spear_thrust": "spear thrust base action",
+    "mount": "mount transition base action",
+    "dismount": "dismount transition base action"
+  },
+  "skinning": {
+    "method": "rigid per-part skin weights",
+    "influences_per_vertex": 1,
+    "weight": 1.0,
+    "note": "Each existing modular mesh part is attached to its corresponding joint. This is valid glTF skinning but is not smooth multi-bone deformation. Refine weight painting around shoulders, elbows, hips and knees for final close-up animation."
+  },
+  "coordinate_system": {
+    "units": "meters",
+    "up": "+Y",
+    "character_forward": "+Z"
+  }
+}

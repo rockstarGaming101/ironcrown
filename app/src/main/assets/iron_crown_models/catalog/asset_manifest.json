@@ -1,0 +1,1664 @@
+{
+  "pack": "Iron Crown Consolidated Production Asset Library",
+  "visual_target": "realistic medieval, original Calradia-inspired setting",
+  "units": "meters; Y-up; +Z forward",
+  "formats": [
+    "GLB 2.0",
+    "PNG"
+  ],
+  "characters": [
+    {
+      "id": "vlandia_heavy_infantry",
+      "culture": "vlandia",
+      "class": "heavy_infantry",
+      "file": "characters/vlandia_heavy_infantry.glb",
+      "rigged": false,
+      "notes": "Static prototype mesh; requires rigging and animation before animated gameplay."
+    },
+    {
+      "id": "sturgia_heavy_infantry",
+      "culture": "sturgia",
+      "class": "heavy_infantry",
+      "file": "characters/sturgia_heavy_infantry.glb",
+      "rigged": false,
+      "notes": "Static prototype mesh; requires rigging and animation before animated gameplay."
+    },
+    {
+      "id": "aserai_heavy_infantry",
+      "culture": "aserai",
+      "class": "heavy_infantry",
+      "file": "characters/aserai_heavy_infantry.glb",
+      "rigged": false,
+      "notes": "Static prototype mesh; requires rigging and animation before animated gameplay."
+    },
+    {
+      "id": "battania_heavy_infantry",
+      "culture": "battania",
+      "class": "heavy_infantry",
+      "file": "characters/battania_heavy_infantry.glb",
+      "rigged": false,
+      "notes": "Static prototype mesh; requires rigging and animation before animated gameplay."
+    },
+    {
+      "id": "khuzait_heavy_infantry",
+      "culture": "khuzait",
+      "class": "heavy_infantry",
+      "file": "characters/khuzait_heavy_infantry.glb",
+      "rigged": false,
+      "notes": "Static prototype mesh; requires rigging and animation before animated gameplay."
+    },
+    {
+      "id": "northern_empire_heavy_infantry",
+      "culture": "northern_empire",
+      "class": "heavy_infantry",
+      "file": "characters/northern_empire_heavy_infantry.glb",
+      "rigged": false,
+      "notes": "Static prototype mesh; requires rigging and animation before animated gameplay."
+    },
+    {
+      "id": "southern_empire_heavy_infantry",
+      "culture": "southern_empire",
+      "class": "heavy_infantry",
+      "file": "characters/southern_empire_heavy_infantry.glb",
+      "rigged": false,
+      "notes": "Static prototype mesh; requires rigging and animation before animated gameplay."
+    },
+    {
+      "id": "western_empire_heavy_infantry",
+      "culture": "western_empire",
+      "class": "heavy_infantry",
+      "file": "characters/western_empire_heavy_infantry.glb",
+      "rigged": false,
+      "notes": "Static prototype mesh; requires rigging and animation before animated gameplay."
+    }
+  ],
+  "horse": [
+    "horses/warhorse_bay.glb"
+  ],
+  "equipment": [
+    "equipment/falchion.glb",
+    "equipment/short_sword.glb",
+    "equipment/arming_sword.glb",
+    "equipment/longbow.glb",
+    "equipment/longsword.glb",
+    "equipment/spear.glb",
+    "equipment/war_axe.glb",
+    "equipment/heater_shield.glb"
+  ],
+  "buildings": [
+    "buildings/watchtower.glb",
+    "buildings/stone_keep.glb",
+    "buildings/stable.glb",
+    "buildings/town_house.glb",
+    "buildings/blacksmith_workshop.glb",
+    "buildings/tavern.glb",
+    "buildings/village_longhouse.glb"
+  ],
+  "environment": [
+    "environment/rock_boulder.glb",
+    "environment/deciduous_tree.glb",
+    "environment/wooden_crate.glb",
+    "environment/market_stall.glb"
+  ],
+  "materials": {
+    "worn_steel": {
+      "base_color": [
+        93,
+        103,
+        112
+      ],
+      "roughness": 0.72,
+      "metallic": 0.82
+    },
+    "chainmail": {
+      "base_color": [
+        103,
+        111,
+        116
+      ],
+      "roughness": 0.78,
+      "metallic": 0.9
+    },
+    "red_wool": {
+      "base_color": [
+        105,
+        27,
+        25
+      ],
+      "roughness": 0.92,
+      "metallic": 0.0
+    },
+    "forest_wool": {
+      "base_color": [
+        42,
+        76,
+        46
+      ],
+      "roughness": 0.92,
+      "metallic": 0.0
+    },
+    "blue_wool": {
+      "base_color": [
+        35,
+        62,
+        91
+      ],
+      "roughness": 0.92,
+      "metallic": 0.0
+    },
+    "ochre_wool": {
+      "base_color": [
+        132,
+        94,
+        37
+      ],
+      "roughness": 0.92,
+      "metallic": 0.0
+    },
+    "leather": {
+      "base_color": [
+        83,
+        43,
+        25
+      ],
+      "roughness": 0.88,
+      "metallic": 0.0
+    },
+    "oak": {
+      "base_color": [
+        105,
+        67,
+        34
+      ],
+      "roughness": 0.86,
+      "metallic": 0.0
+    },
+    "limestone": {
+      "base_color": [
+        151,
+        143,
+        125
+      ],
+      "roughness": 0.9,
+      "metallic": 0.0
+    },
+    "dark_iron": {
+      "base_color": [
+        47,
+        53,
+        59
+      ],
+      "roughness": 0.68,
+      "metallic": 0.85
+    },
+    "horse_bay": {
+      "base_color": [
+        89,
+        47,
+        28
+      ],
+      "roughness": 0.88,
+      "metallic": 0.0
+    }
+  },
+  "production_status": {
+    "static_props": "GLB prototype assets with PBR material factors; verify and polish in target renderer",
+    "characters": "static meshes, not rigged or animated; not ready for animated combat until rigging/skin weights/animation are authored",
+    "textures": "512x512 starter albedo, normal, roughness and metallic maps; complete per-mesh UV assignment remains outstanding",
+    "full_roster": "This phase contains culture infantry archetypes only; it does not yet contain a unique finished mesh for every troop in the full roster.",
+    "settlement_map": "not included in this production-only phase; campaign data is separate"
+  },
+  "phase2": {
+    "troop_archetypes": [
+      {
+        "id": "vlandia_light_infantry_tier2",
+        "culture": "vlandia",
+        "role": "light_infantry",
+        "tier": 2,
+        "file": "characters/vlandia_light_infantry_tier2.glb",
+        "rigged": false
+      },
+      {
+        "id": "vlandia_light_infantry_tier4",
+        "culture": "vlandia",
+        "role": "light_infantry",
+        "tier": 4,
+        "file": "characters/vlandia_light_infantry_tier4.glb",
+        "rigged": false
+      },
+      {
+        "id": "vlandia_light_infantry_tier6",
+        "culture": "vlandia",
+        "role": "light_infantry",
+        "tier": 6,
+        "file": "characters/vlandia_light_infantry_tier6.glb",
+        "rigged": false
+      },
+      {
+        "id": "vlandia_spearman_tier2",
+        "culture": "vlandia",
+        "role": "spearman",
+        "tier": 2,
+        "file": "characters/vlandia_spearman_tier2.glb",
+        "rigged": false
+      },
+      {
+        "id": "vlandia_spearman_tier4",
+        "culture": "vlandia",
+        "role": "spearman",
+        "tier": 4,
+        "file": "characters/vlandia_spearman_tier4.glb",
+        "rigged": false
+      },
+      {
+        "id": "vlandia_spearman_tier6",
+        "culture": "vlandia",
+        "role": "spearman",
+        "tier": 6,
+        "file": "characters/vlandia_spearman_tier6.glb",
+        "rigged": false
+      },
+      {
+        "id": "vlandia_archer_tier2",
+        "culture": "vlandia",
+        "role": "archer",
+        "tier": 2,
+        "file": "characters/vlandia_archer_tier2.glb",
+        "rigged": false
+      },
+      {
+        "id": "vlandia_archer_tier4",
+        "culture": "vlandia",
+        "role": "archer",
+        "tier": 4,
+        "file": "characters/vlandia_archer_tier4.glb",
+        "rigged": false
+      },
+      {
+        "id": "vlandia_archer_tier6",
+        "culture": "vlandia",
+        "role": "archer",
+        "tier": 6,
+        "file": "characters/vlandia_archer_tier6.glb",
+        "rigged": false
+      },
+      {
+        "id": "vlandia_crossbowman_tier2",
+        "culture": "vlandia",
+        "role": "crossbowman",
+        "tier": 2,
+        "file": "characters/vlandia_crossbowman_tier2.glb",
+        "rigged": false
+      },
+      {
+        "id": "vlandia_crossbowman_tier4",
+        "culture": "vlandia",
+        "role": "crossbowman",
+        "tier": 4,
+        "file": "characters/vlandia_crossbowman_tier4.glb",
+        "rigged": false
+      },
+      {
+        "id": "vlandia_crossbowman_tier6",
+        "culture": "vlandia",
+        "role": "crossbowman",
+        "tier": 6,
+        "file": "characters/vlandia_crossbowman_tier6.glb",
+        "rigged": false
+      },
+      {
+        "id": "vlandia_cavalry_tier2",
+        "culture": "vlandia",
+        "role": "cavalry",
+        "tier": 2,
+        "file": "characters/vlandia_cavalry_tier2.glb",
+        "rigged": false
+      },
+      {
+        "id": "vlandia_cavalry_tier4",
+        "culture": "vlandia",
+        "role": "cavalry",
+        "tier": 4,
+        "file": "characters/vlandia_cavalry_tier4.glb",
+        "rigged": false
+      },
+      {
+        "id": "vlandia_cavalry_tier6",
+        "culture": "vlandia",
+        "role": "cavalry",
+        "tier": 6,
+        "file": "characters/vlandia_cavalry_tier6.glb",
+        "rigged": false
+      },
+      {
+        "id": "vlandia_horse_archer_tier2",
+        "culture": "vlandia",
+        "role": "horse_archer",
+        "tier": 2,
+        "file": "characters/vlandia_horse_archer_tier2.glb",
+        "rigged": false
+      },
+      {
+        "id": "vlandia_horse_archer_tier4",
+        "culture": "vlandia",
+        "role": "horse_archer",
+        "tier": 4,
+        "file": "characters/vlandia_horse_archer_tier4.glb",
+        "rigged": false
+      },
+      {
+        "id": "vlandia_horse_archer_tier6",
+        "culture": "vlandia",
+        "role": "horse_archer",
+        "tier": 6,
+        "file": "characters/vlandia_horse_archer_tier6.glb",
+        "rigged": false
+      },
+      {
+        "id": "vlandia_scout_tier2",
+        "culture": "vlandia",
+        "role": "scout",
+        "tier": 2,
+        "file": "characters/vlandia_scout_tier2.glb",
+        "rigged": false
+      },
+      {
+        "id": "vlandia_scout_tier4",
+        "culture": "vlandia",
+        "role": "scout",
+        "tier": 4,
+        "file": "characters/vlandia_scout_tier4.glb",
+        "rigged": false
+      },
+      {
+        "id": "vlandia_scout_tier6",
+        "culture": "vlandia",
+        "role": "scout",
+        "tier": 6,
+        "file": "characters/vlandia_scout_tier6.glb",
+        "rigged": false
+      },
+      {
+        "id": "sturgia_light_infantry_tier2",
+        "culture": "sturgia",
+        "role": "light_infantry",
+        "tier": 2,
+        "file": "characters/sturgia_light_infantry_tier2.glb",
+        "rigged": false
+      },
+      {
+        "id": "sturgia_light_infantry_tier4",
+        "culture": "sturgia",
+        "role": "light_infantry",
+        "tier": 4,
+        "file": "characters/sturgia_light_infantry_tier4.glb",
+        "rigged": false
+      },
+      {
+        "id": "sturgia_light_infantry_tier6",
+        "culture": "sturgia",
+        "role": "light_infantry",
+        "tier": 6,
+        "file": "characters/sturgia_light_infantry_tier6.glb",
+        "rigged": false
+      },
+      {
+        "id": "sturgia_spearman_tier2",
+        "culture": "sturgia",
+        "role": "spearman",
+        "tier": 2,
+        "file": "characters/sturgia_spearman_tier2.glb",
+        "rigged": false
+      },
+      {
+        "id": "sturgia_spearman_tier4",
+        "culture": "sturgia",
+        "role": "spearman",
+        "tier": 4,
+        "file": "characters/sturgia_spearman_tier4.glb",
+        "rigged": false
+      },
+      {
+        "id": "sturgia_spearman_tier6",
+        "culture": "sturgia",
+        "role": "spearman",
+        "tier": 6,
+        "file": "characters/sturgia_spearman_tier6.glb",
+        "rigged": false
+      },
+      {
+        "id": "sturgia_archer_tier2",
+        "culture": "sturgia",
+        "role": "archer",
+        "tier": 2,
+        "file": "characters/sturgia_archer_tier2.glb",
+        "rigged": false
+      },
+      {
+        "id": "sturgia_archer_tier4",
+        "culture": "sturgia",
+        "role": "archer",
+        "tier": 4,
+        "file": "characters/sturgia_archer_tier4.glb",
+        "rigged": false
+      },
+      {
+        "id": "sturgia_archer_tier6",
+        "culture": "sturgia",
+        "role": "archer",
+        "tier": 6,
+        "file": "characters/sturgia_archer_tier6.glb",
+        "rigged": false
+      },
+      {
+        "id": "sturgia_crossbowman_tier2",
+        "culture": "sturgia",
+        "role": "crossbowman",
+        "tier": 2,
+        "file": "characters/sturgia_crossbowman_tier2.glb",
+        "rigged": false
+      },
+      {
+        "id": "sturgia_crossbowman_tier4",
+        "culture": "sturgia",
+        "role": "crossbowman",
+        "tier": 4,
+        "file": "characters/sturgia_crossbowman_tier4.glb",
+        "rigged": false
+      },
+      {
+        "id": "sturgia_crossbowman_tier6",
+        "culture": "sturgia",
+        "role": "crossbowman",
+        "tier": 6,
+        "file": "characters/sturgia_crossbowman_tier6.glb",
+        "rigged": false
+      },
+      {
+        "id": "sturgia_cavalry_tier2",
+        "culture": "sturgia",
+        "role": "cavalry",
+        "tier": 2,
+        "file": "characters/sturgia_cavalry_tier2.glb",
+        "rigged": false
+      },
+      {
+        "id": "sturgia_cavalry_tier4",
+        "culture": "sturgia",
+        "role": "cavalry",
+        "tier": 4,
+        "file": "characters/sturgia_cavalry_tier4.glb",
+        "rigged": false
+      },
+      {
+        "id": "sturgia_cavalry_tier6",
+        "culture": "sturgia",
+        "role": "cavalry",
+        "tier": 6,
+        "file": "characters/sturgia_cavalry_tier6.glb",
+        "rigged": false
+      },
+      {
+        "id": "sturgia_horse_archer_tier2",
+        "culture": "sturgia",
+        "role": "horse_archer",
+        "tier": 2,
+        "file": "characters/sturgia_horse_archer_tier2.glb",
+        "rigged": false
+      },
+      {
+        "id": "sturgia_horse_archer_tier4",
+        "culture": "sturgia",
+        "role": "horse_archer",
+        "tier": 4,
+        "file": "characters/sturgia_horse_archer_tier4.glb",
+        "rigged": false
+      },
+      {
+        "id": "sturgia_horse_archer_tier6",
+        "culture": "sturgia",
+        "role": "horse_archer",
+        "tier": 6,
+        "file": "characters/sturgia_horse_archer_tier6.glb",
+        "rigged": false
+      },
+      {
+        "id": "sturgia_scout_tier2",
+        "culture": "sturgia",
+        "role": "scout",
+        "tier": 2,
+        "file": "characters/sturgia_scout_tier2.glb",
+        "rigged": false
+      },
+      {
+        "id": "sturgia_scout_tier4",
+        "culture": "sturgia",
+        "role": "scout",
+        "tier": 4,
+        "file": "characters/sturgia_scout_tier4.glb",
+        "rigged": false
+      },
+      {
+        "id": "sturgia_scout_tier6",
+        "culture": "sturgia",
+        "role": "scout",
+        "tier": 6,
+        "file": "characters/sturgia_scout_tier6.glb",
+        "rigged": false
+      },
+      {
+        "id": "aserai_light_infantry_tier2",
+        "culture": "aserai",
+        "role": "light_infantry",
+        "tier": 2,
+        "file": "characters/aserai_light_infantry_tier2.glb",
+        "rigged": false
+      },
+      {
+        "id": "aserai_light_infantry_tier4",
+        "culture": "aserai",
+        "role": "light_infantry",
+        "tier": 4,
+        "file": "characters/aserai_light_infantry_tier4.glb",
+        "rigged": false
+      },
+      {
+        "id": "aserai_light_infantry_tier6",
+        "culture": "aserai",
+        "role": "light_infantry",
+        "tier": 6,
+        "file": "characters/aserai_light_infantry_tier6.glb",
+        "rigged": false
+      },
+      {
+        "id": "aserai_spearman_tier2",
+        "culture": "aserai",
+        "role": "spearman",
+        "tier": 2,
+        "file": "characters/aserai_spearman_tier2.glb",
+        "rigged": false
+      },
+      {
+        "id": "aserai_spearman_tier4",
+        "culture": "aserai",
+        "role": "spearman",
+        "tier": 4,
+        "file": "characters/aserai_spearman_tier4.glb",
+        "rigged": false
+      },
+      {
+        "id": "aserai_spearman_tier6",
+        "culture": "aserai",
+        "role": "spearman",
+        "tier": 6,
+        "file": "characters/aserai_spearman_tier6.glb",
+        "rigged": false
+      },
+      {
+        "id": "aserai_archer_tier2",
+        "culture": "aserai",
+        "role": "archer",
+        "tier": 2,
+        "file": "characters/aserai_archer_tier2.glb",
+        "rigged": false
+      },
+      {
+        "id": "aserai_archer_tier4",
+        "culture": "aserai",
+        "role": "archer",
+        "tier": 4,
+        "file": "characters/aserai_archer_tier4.glb",
+        "rigged": false
+      },
+      {
+        "id": "aserai_archer_tier6",
+        "culture": "aserai",
+        "role": "archer",
+        "tier": 6,
+        "file": "characters/aserai_archer_tier6.glb",
+        "rigged": false
+      },
+      {
+        "id": "aserai_crossbowman_tier2",
+        "culture": "aserai",
+        "role": "crossbowman",
+        "tier": 2,
+        "file": "characters/aserai_crossbowman_tier2.glb",
+        "rigged": false
+      },
+      {
+        "id": "aserai_crossbowman_tier4",
+        "culture": "aserai",
+        "role": "crossbowman",
+        "tier": 4,
+        "file": "characters/aserai_crossbowman_tier4.glb",
+        "rigged": false
+      },
+      {
+        "id": "aserai_crossbowman_tier6",
+        "culture": "aserai",
+        "role": "crossbowman",
+        "tier": 6,
+        "file": "characters/aserai_crossbowman_tier6.glb",
+        "rigged": false
+      },
+      {
+        "id": "aserai_cavalry_tier2",
+        "culture": "aserai",
+        "role": "cavalry",
+        "tier": 2,
+        "file": "characters/aserai_cavalry_tier2.glb",
+        "rigged": false
+      },
+      {
+        "id": "aserai_cavalry_tier4",
+        "culture": "aserai",
+        "role": "cavalry",
+        "tier": 4,
+        "file": "characters/aserai_cavalry_tier4.glb",
+        "rigged": false
+      },
+      {
+        "id": "aserai_cavalry_tier6",
+        "culture": "aserai",
+        "role": "cavalry",
+        "tier": 6,
+        "file": "characters/aserai_cavalry_tier6.glb",
+        "rigged": false
+      },
+      {
+        "id": "aserai_horse_archer_tier2",
+        "culture": "aserai",
+        "role": "horse_archer",
+        "tier": 2,
+        "file": "characters/aserai_horse_archer_tier2.glb",
+        "rigged": false
+      },
+      {
+        "id": "aserai_horse_archer_tier4",
+        "culture": "aserai",
+        "role": "horse_archer",
+        "tier": 4,
+        "file": "characters/aserai_horse_archer_tier4.glb",
+        "rigged": false
+      },
+      {
+        "id": "aserai_horse_archer_tier6",
+        "culture": "aserai",
+        "role": "horse_archer",
+        "tier": 6,
+        "file": "characters/aserai_horse_archer_tier6.glb",
+        "rigged": false
+      },
+      {
+        "id": "aserai_scout_tier2",
+        "culture": "aserai",
+        "role": "scout",
+        "tier": 2,
+        "file": "characters/aserai_scout_tier2.glb",
+        "rigged": false
+      },
+      {
+        "id": "aserai_scout_tier4",
+        "culture": "aserai",
+        "role": "scout",
+        "tier": 4,
+        "file": "characters/aserai_scout_tier4.glb",
+        "rigged": false
+      },
+      {
+        "id": "aserai_scout_tier6",
+        "culture": "aserai",
+        "role": "scout",
+        "tier": 6,
+        "file": "characters/aserai_scout_tier6.glb",
+        "rigged": false
+      },
+      {
+        "id": "battania_light_infantry_tier2",
+        "culture": "battania",
+        "role": "light_infantry",
+        "tier": 2,
+        "file": "characters/battania_light_infantry_tier2.glb",
+        "rigged": false
+      },
+      {
+        "id": "battania_light_infantry_tier4",
+        "culture": "battania",
+        "role": "light_infantry",
+        "tier": 4,
+        "file": "characters/battania_light_infantry_tier4.glb",
+        "rigged": false
+      },
+      {
+        "id": "battania_light_infantry_tier6",
+        "culture": "battania",
+        "role": "light_infantry",
+        "tier": 6,
+        "file": "characters/battania_light_infantry_tier6.glb",
+        "rigged": false
+      },
+      {
+        "id": "battania_spearman_tier2",
+        "culture": "battania",
+        "role": "spearman",
+        "tier": 2,
+        "file": "characters/battania_spearman_tier2.glb",
+        "rigged": false
+      },
+      {
+        "id": "battania_spearman_tier4",
+        "culture": "battania",
+        "role": "spearman",
+        "tier": 4,
+        "file": "characters/battania_spearman_tier4.glb",
+        "rigged": false
+      },
+      {
+        "id": "battania_spearman_tier6",
+        "culture": "battania",
+        "role": "spearman",
+        "tier": 6,
+        "file": "characters/battania_spearman_tier6.glb",
+        "rigged": false
+      },
+      {
+        "id": "battania_archer_tier2",
+        "culture": "battania",
+        "role": "archer",
+        "tier": 2,
+        "file": "characters/battania_archer_tier2.glb",
+        "rigged": false
+      },
+      {
+        "id": "battania_archer_tier4",
+        "culture": "battania",
+        "role": "archer",
+        "tier": 4,
+        "file": "characters/battania_archer_tier4.glb",
+        "rigged": false
+      },
+      {
+        "id": "battania_archer_tier6",
+        "culture": "battania",
+        "role": "archer",
+        "tier": 6,
+        "file": "characters/battania_archer_tier6.glb",
+        "rigged": false
+      },
+      {
+        "id": "battania_crossbowman_tier2",
+        "culture": "battania",
+        "role": "crossbowman",
+        "tier": 2,
+        "file": "characters/battania_crossbowman_tier2.glb",
+        "rigged": false
+      },
+      {
+        "id": "battania_crossbowman_tier4",
+        "culture": "battania",
+        "role": "crossbowman",
+        "tier": 4,
+        "file": "characters/battania_crossbowman_tier4.glb",
+        "rigged": false
+      },
+      {
+        "id": "battania_crossbowman_tier6",
+        "culture": "battania",
+        "role": "crossbowman",
+        "tier": 6,
+        "file": "characters/battania_crossbowman_tier6.glb",
+        "rigged": false
+      },
+      {
+        "id": "battania_cavalry_tier2",
+        "culture": "battania",
+        "role": "cavalry",
+        "tier": 2,
+        "file": "characters/battania_cavalry_tier2.glb",
+        "rigged": false
+      },
+      {
+        "id": "battania_cavalry_tier4",
+        "culture": "battania",
+        "role": "cavalry",
+        "tier": 4,
+        "file": "characters/battania_cavalry_tier4.glb",
+        "rigged": false
+      },
+      {
+        "id": "battania_cavalry_tier6",
+        "culture": "battania",
+        "role": "cavalry",
+        "tier": 6,
+        "file": "characters/battania_cavalry_tier6.glb",
+        "rigged": false
+      },
+      {
+        "id": "battania_horse_archer_tier2",
+        "culture": "battania",
+        "role": "horse_archer",
+        "tier": 2,
+        "file": "characters/battania_horse_archer_tier2.glb",
+        "rigged": false
+      },
+      {
+        "id": "battania_horse_archer_tier4",
+        "culture": "battania",
+        "role": "horse_archer",
+        "tier": 4,
+        "file": "characters/battania_horse_archer_tier4.glb",
+        "rigged": false
+      },
+      {
+        "id": "battania_horse_archer_tier6",
+        "culture": "battania",
+        "role": "horse_archer",
+        "tier": 6,
+        "file": "characters/battania_horse_archer_tier6.glb",
+        "rigged": false
+      },
+      {
+        "id": "battania_scout_tier2",
+        "culture": "battania",
+        "role": "scout",
+        "tier": 2,
+        "file": "characters/battania_scout_tier2.glb",
+        "rigged": false
+      },
+      {
+        "id": "battania_scout_tier4",
+        "culture": "battania",
+        "role": "scout",
+        "tier": 4,
+        "file": "characters/battania_scout_tier4.glb",
+        "rigged": false
+      },
+      {
+        "id": "battania_scout_tier6",
+        "culture": "battania",
+        "role": "scout",
+        "tier": 6,
+        "file": "characters/battania_scout_tier6.glb",
+        "rigged": false
+      },
+      {
+        "id": "khuzait_light_infantry_tier2",
+        "culture": "khuzait",
+        "role": "light_infantry",
+        "tier": 2,
+        "file": "characters/khuzait_light_infantry_tier2.glb",
+        "rigged": false
+      },
+      {
+        "id": "khuzait_light_infantry_tier4",
+        "culture": "khuzait",
+        "role": "light_infantry",
+        "tier": 4,
+        "file": "characters/khuzait_light_infantry_tier4.glb",
+        "rigged": false
+      },
+      {
+        "id": "khuzait_light_infantry_tier6",
+        "culture": "khuzait",
+        "role": "light_infantry",
+        "tier": 6,
+        "file": "characters/khuzait_light_infantry_tier6.glb",
+        "rigged": false
+      },
+      {
+        "id": "khuzait_spearman_tier2",
+        "culture": "khuzait",
+        "role": "spearman",
+        "tier": 2,
+        "file": "characters/khuzait_spearman_tier2.glb",
+        "rigged": false
+      },
+      {
+        "id": "khuzait_spearman_tier4",
+        "culture": "khuzait",
+        "role": "spearman",
+        "tier": 4,
+        "file": "characters/khuzait_spearman_tier4.glb",
+        "rigged": false
+      },
+      {
+        "id": "khuzait_spearman_tier6",
+        "culture": "khuzait",
+        "role": "spearman",
+        "tier": 6,
+        "file": "characters/khuzait_spearman_tier6.glb",
+        "rigged": false
+      },
+      {
+        "id": "khuzait_archer_tier2",
+        "culture": "khuzait",
+        "role": "archer",
+        "tier": 2,
+        "file": "characters/khuzait_archer_tier2.glb",
+        "rigged": false
+      },
+      {
+        "id": "khuzait_archer_tier4",
+        "culture": "khuzait",
+        "role": "archer",
+        "tier": 4,
+        "file": "characters/khuzait_archer_tier4.glb",
+        "rigged": false
+      },
+      {
+        "id": "khuzait_archer_tier6",
+        "culture": "khuzait",
+        "role": "archer",
+        "tier": 6,
+        "file": "characters/khuzait_archer_tier6.glb",
+        "rigged": false
+      },
+      {
+        "id": "khuzait_crossbowman_tier2",
+        "culture": "khuzait",
+        "role": "crossbowman",
+        "tier": 2,
+        "file": "characters/khuzait_crossbowman_tier2.glb",
+        "rigged": false
+      },
+      {
+        "id": "khuzait_crossbowman_tier4",
+        "culture": "khuzait",
+        "role": "crossbowman",
+        "tier": 4,
+        "file": "characters/khuzait_crossbowman_tier4.glb",
+        "rigged": false
+      },
+      {
+        "id": "khuzait_crossbowman_tier6",
+        "culture": "khuzait",
+        "role": "crossbowman",
+        "tier": 6,
+        "file": "characters/khuzait_crossbowman_tier6.glb",
+        "rigged": false
+      },
+      {
+        "id": "khuzait_cavalry_tier2",
+        "culture": "khuzait",
+        "role": "cavalry",
+        "tier": 2,
+        "file": "characters/khuzait_cavalry_tier2.glb",
+        "rigged": false
+      },
+      {
+        "id": "khuzait_cavalry_tier4",
+        "culture": "khuzait",
+        "role": "cavalry",
+        "tier": 4,
+        "file": "characters/khuzait_cavalry_tier4.glb",
+        "rigged": false
+      },
+      {
+        "id": "khuzait_cavalry_tier6",
+        "culture": "khuzait",
+        "role": "cavalry",
+        "tier": 6,
+        "file": "characters/khuzait_cavalry_tier6.glb",
+        "rigged": false
+      },
+      {
+        "id": "khuzait_horse_archer_tier2",
+        "culture": "khuzait",
+        "role": "horse_archer",
+        "tier": 2,
+        "file": "characters/khuzait_horse_archer_tier2.glb",
+        "rigged": false
+      },
+      {
+        "id": "khuzait_horse_archer_tier4",
+        "culture": "khuzait",
+        "role": "horse_archer",
+        "tier": 4,
+        "file": "characters/khuzait_horse_archer_tier4.glb",
+        "rigged": false
+      },
+      {
+        "id": "khuzait_horse_archer_tier6",
+        "culture": "khuzait",
+        "role": "horse_archer",
+        "tier": 6,
+        "file": "characters/khuzait_horse_archer_tier6.glb",
+        "rigged": false
+      },
+      {
+        "id": "khuzait_scout_tier2",
+        "culture": "khuzait",
+        "role": "scout",
+        "tier": 2,
+        "file": "characters/khuzait_scout_tier2.glb",
+        "rigged": false
+      },
+      {
+        "id": "khuzait_scout_tier4",
+        "culture": "khuzait",
+        "role": "scout",
+        "tier": 4,
+        "file": "characters/khuzait_scout_tier4.glb",
+        "rigged": false
+      },
+      {
+        "id": "khuzait_scout_tier6",
+        "culture": "khuzait",
+        "role": "scout",
+        "tier": 6,
+        "file": "characters/khuzait_scout_tier6.glb",
+        "rigged": false
+      },
+      {
+        "id": "northern_empire_light_infantry_tier2",
+        "culture": "northern_empire",
+        "role": "light_infantry",
+        "tier": 2,
+        "file": "characters/northern_empire_light_infantry_tier2.glb",
+        "rigged": false
+      },
+      {
+        "id": "northern_empire_light_infantry_tier4",
+        "culture": "northern_empire",
+        "role": "light_infantry",
+        "tier": 4,
+        "file": "characters/northern_empire_light_infantry_tier4.glb",
+        "rigged": false
+      },
+      {
+        "id": "northern_empire_light_infantry_tier6",
+        "culture": "northern_empire",
+        "role": "light_infantry",
+        "tier": 6,
+        "file": "characters/northern_empire_light_infantry_tier6.glb",
+        "rigged": false
+      },
+      {
+        "id": "northern_empire_spearman_tier2",
+        "culture": "northern_empire",
+        "role": "spearman",
+        "tier": 2,
+        "file": "characters/northern_empire_spearman_tier2.glb",
+        "rigged": false
+      },
+      {
+        "id": "northern_empire_spearman_tier4",
+        "culture": "northern_empire",
+        "role": "spearman",
+        "tier": 4,
+        "file": "characters/northern_empire_spearman_tier4.glb",
+        "rigged": false
+      },
+      {
+        "id": "northern_empire_spearman_tier6",
+        "culture": "northern_empire",
+        "role": "spearman",
+        "tier": 6,
+        "file": "characters/northern_empire_spearman_tier6.glb",
+        "rigged": false
+      },
+      {
+        "id": "northern_empire_archer_tier2",
+        "culture": "northern_empire",
+        "role": "archer",
+        "tier": 2,
+        "file": "characters/northern_empire_archer_tier2.glb",
+        "rigged": false
+      },
+      {
+        "id": "northern_empire_archer_tier4",
+        "culture": "northern_empire",
+        "role": "archer",
+        "tier": 4,
+        "file": "characters/northern_empire_archer_tier4.glb",
+        "rigged": false
+      },
+      {
+        "id": "northern_empire_archer_tier6",
+        "culture": "northern_empire",
+        "role": "archer",
+        "tier": 6,
+        "file": "characters/northern_empire_archer_tier6.glb",
+        "rigged": false
+      },
+      {
+        "id": "northern_empire_crossbowman_tier2",
+        "culture": "northern_empire",
+        "role": "crossbowman",
+        "tier": 2,
+        "file": "characters/northern_empire_crossbowman_tier2.glb",
+        "rigged": false
+      },
+      {
+        "id": "northern_empire_crossbowman_tier4",
+        "culture": "northern_empire",
+        "role": "crossbowman",
+        "tier": 4,
+        "file": "characters/northern_empire_crossbowman_tier4.glb",
+        "rigged": false
+      },
+      {
+        "id": "northern_empire_crossbowman_tier6",
+        "culture": "northern_empire",
+        "role": "crossbowman",
+        "tier": 6,
+        "file": "characters/northern_empire_crossbowman_tier6.glb",
+        "rigged": false
+      },
+      {
+        "id": "northern_empire_cavalry_tier2",
+        "culture": "northern_empire",
+        "role": "cavalry",
+        "tier": 2,
+        "file": "characters/northern_empire_cavalry_tier2.glb",
+        "rigged": false
+      },
+      {
+        "id": "northern_empire_cavalry_tier4",
+        "culture": "northern_empire",
+        "role": "cavalry",
+        "tier": 4,
+        "file": "characters/northern_empire_cavalry_tier4.glb",
+        "rigged": false
+      },
+      {
+        "id": "northern_empire_cavalry_tier6",
+        "culture": "northern_empire",
+        "role": "cavalry",
+        "tier": 6,
+        "file": "characters/northern_empire_cavalry_tier6.glb",
+        "rigged": false
+      },
+      {
+        "id": "northern_empire_horse_archer_tier2",
+        "culture": "northern_empire",
+        "role": "horse_archer",
+        "tier": 2,
+        "file": "characters/northern_empire_horse_archer_tier2.glb",
+        "rigged": false
+      },
+      {
+        "id": "northern_empire_horse_archer_tier4",
+        "culture": "northern_empire",
+        "role": "horse_archer",
+        "tier": 4,
+        "file": "characters/northern_empire_horse_archer_tier4.glb",
+        "rigged": false
+      },
+      {
+        "id": "northern_empire_horse_archer_tier6",
+        "culture": "northern_empire",
+        "role": "horse_archer",
+        "tier": 6,
+        "file": "characters/northern_empire_horse_archer_tier6.glb",
+        "rigged": false
+      },
+      {
+        "id": "northern_empire_scout_tier2",
+        "culture": "northern_empire",
+        "role": "scout",
+        "tier": 2,
+        "file": "characters/northern_empire_scout_tier2.glb",
+        "rigged": false
+      },
+      {
+        "id": "northern_empire_scout_tier4",
+        "culture": "northern_empire",
+        "role": "scout",
+        "tier": 4,
+        "file": "characters/northern_empire_scout_tier4.glb",
+        "rigged": false
+      },
+      {
+        "id": "northern_empire_scout_tier6",
+        "culture": "northern_empire",
+        "role": "scout",
+        "tier": 6,
+        "file": "characters/northern_empire_scout_tier6.glb",
+        "rigged": false
+      },
+      {
+        "id": "southern_empire_light_infantry_tier2",
+        "culture": "southern_empire",
+        "role": "light_infantry",
+        "tier": 2,
+        "file": "characters/southern_empire_light_infantry_tier2.glb",
+        "rigged": false
+      },
+      {
+        "id": "southern_empire_light_infantry_tier4",
+        "culture": "southern_empire",
+        "role": "light_infantry",
+        "tier": 4,
+        "file": "characters/southern_empire_light_infantry_tier4.glb",
+        "rigged": false
+      },
+      {
+        "id": "southern_empire_light_infantry_tier6",
+        "culture": "southern_empire",
+        "role": "light_infantry",
+        "tier": 6,
+        "file": "characters/southern_empire_light_infantry_tier6.glb",
+        "rigged": false
+      },
+      {
+        "id": "southern_empire_spearman_tier2",
+        "culture": "southern_empire",
+        "role": "spearman",
+        "tier": 2,
+        "file": "characters/southern_empire_spearman_tier2.glb",
+        "rigged": false
+      },
+      {
+        "id": "southern_empire_spearman_tier4",
+        "culture": "southern_empire",
+        "role": "spearman",
+        "tier": 4,
+        "file": "characters/southern_empire_spearman_tier4.glb",
+        "rigged": false
+      },
+      {
+        "id": "southern_empire_spearman_tier6",
+        "culture": "southern_empire",
+        "role": "spearman",
+        "tier": 6,
+        "file": "characters/southern_empire_spearman_tier6.glb",
+        "rigged": false
+      },
+      {
+        "id": "southern_empire_archer_tier2",
+        "culture": "southern_empire",
+        "role": "archer",
+        "tier": 2,
+        "file": "characters/southern_empire_archer_tier2.glb",
+        "rigged": false
+      },
+      {
+        "id": "southern_empire_archer_tier4",
+        "culture": "southern_empire",
+        "role": "archer",
+        "tier": 4,
+        "file": "characters/southern_empire_archer_tier4.glb",
+        "rigged": false
+      },
+      {
+        "id": "southern_empire_archer_tier6",
+        "culture": "southern_empire",
+        "role": "archer",
+        "tier": 6,
+        "file": "characters/southern_empire_archer_tier6.glb",
+        "rigged": false
+      },
+      {
+        "id": "southern_empire_crossbowman_tier2",
+        "culture": "southern_empire",
+        "role": "crossbowman",
+        "tier": 2,
+        "file": "characters/southern_empire_crossbowman_tier2.glb",
+        "rigged": false
+      },
+      {
+        "id": "southern_empire_crossbowman_tier4",
+        "culture": "southern_empire",
+        "role": "crossbowman",
+        "tier": 4,
+        "file": "characters/southern_empire_crossbowman_tier4.glb",
+        "rigged": false
+      },
+      {
+        "id": "southern_empire_crossbowman_tier6",
+        "culture": "southern_empire",
+        "role": "crossbowman",
+        "tier": 6,
+        "file": "characters/southern_empire_crossbowman_tier6.glb",
+        "rigged": false
+      },
+      {
+        "id": "southern_empire_cavalry_tier2",
+        "culture": "southern_empire",
+        "role": "cavalry",
+        "tier": 2,
+        "file": "characters/southern_empire_cavalry_tier2.glb",
+        "rigged": false
+      },
+      {
+        "id": "southern_empire_cavalry_tier4",
+        "culture": "southern_empire",
+        "role": "cavalry",
+        "tier": 4,
+        "file": "characters/southern_empire_cavalry_tier4.glb",
+        "rigged": false
+      },
+      {
+        "id": "southern_empire_cavalry_tier6",
+        "culture": "southern_empire",
+        "role": "cavalry",
+        "tier": 6,
+        "file": "characters/southern_empire_cavalry_tier6.glb",
+        "rigged": false
+      },
+      {
+        "id": "southern_empire_horse_archer_tier2",
+        "culture": "southern_empire",
+        "role": "horse_archer",
+        "tier": 2,
+        "file": "characters/southern_empire_horse_archer_tier2.glb",
+        "rigged": false
+      },
+      {
+        "id": "southern_empire_horse_archer_tier4",
+        "culture": "southern_empire",
+        "role": "horse_archer",
+        "tier": 4,
+        "file": "characters/southern_empire_horse_archer_tier4.glb",
+        "rigged": false
+      },
+      {
+        "id": "southern_empire_horse_archer_tier6",
+        "culture": "southern_empire",
+        "role": "horse_archer",
+        "tier": 6,
+        "file": "characters/southern_empire_horse_archer_tier6.glb",
+        "rigged": false
+      },
+      {
+        "id": "southern_empire_scout_tier2",
+        "culture": "southern_empire",
+        "role": "scout",
+        "tier": 2,
+        "file": "characters/southern_empire_scout_tier2.glb",
+        "rigged": false
+      },
+      {
+        "id": "southern_empire_scout_tier4",
+        "culture": "southern_empire",
+        "role": "scout",
+        "tier": 4,
+        "file": "characters/southern_empire_scout_tier4.glb",
+        "rigged": false
+      },
+      {
+        "id": "southern_empire_scout_tier6",
+        "culture": "southern_empire",
+        "role": "scout",
+        "tier": 6,
+        "file": "characters/southern_empire_scout_tier6.glb",
+        "rigged": false
+      },
+      {
+        "id": "western_empire_light_infantry_tier2",
+        "culture": "western_empire",
+        "role": "light_infantry",
+        "tier": 2,
+        "file": "characters/western_empire_light_infantry_tier2.glb",
+        "rigged": false
+      },
+      {
+        "id": "western_empire_light_infantry_tier4",
+        "culture": "western_empire",
+        "role": "light_infantry",
+        "tier": 4,
+        "file": "characters/western_empire_light_infantry_tier4.glb",
+        "rigged": false
+      },
+      {
+        "id": "western_empire_light_infantry_tier6",
+        "culture": "western_empire",
+        "role": "light_infantry",
+        "tier": 6,
+        "file": "characters/western_empire_light_infantry_tier6.glb",
+        "rigged": false
+      },
+      {
+        "id": "western_empire_spearman_tier2",
+        "culture": "western_empire",
+        "role": "spearman",
+        "tier": 2,
+        "file": "characters/western_empire_spearman_tier2.glb",
+        "rigged": false
+      },
+      {
+        "id": "western_empire_spearman_tier4",
+        "culture": "western_empire",
+        "role": "spearman",
+        "tier": 4,
+        "file": "characters/western_empire_spearman_tier4.glb",
+        "rigged": false
+      },
+      {
+        "id": "western_empire_spearman_tier6",
+        "culture": "western_empire",
+        "role": "spearman",
+        "tier": 6,
+        "file": "characters/western_empire_spearman_tier6.glb",
+        "rigged": false
+      },
+      {
+        "id": "western_empire_archer_tier2",
+        "culture": "western_empire",
+        "role": "archer",
+        "tier": 2,
+        "file": "characters/western_empire_archer_tier2.glb",
+        "rigged": false
+      },
+      {
+        "id": "western_empire_archer_tier4",
+        "culture": "western_empire",
+        "role": "archer",
+        "tier": 4,
+        "file": "characters/western_empire_archer_tier4.glb",
+        "rigged": false
+      },
+      {
+        "id": "western_empire_archer_tier6",
+        "culture": "western_empire",
+        "role": "archer",
+        "tier": 6,
+        "file": "characters/western_empire_archer_tier6.glb",
+        "rigged": false
+      },
+      {
+        "id": "western_empire_crossbowman_tier2",
+        "culture": "western_empire",
+        "role": "crossbowman",
+        "tier": 2,
+        "file": "characters/western_empire_crossbowman_tier2.glb",
+        "rigged": false
+      },
+      {
+        "id": "western_empire_crossbowman_tier4",
+        "culture": "western_empire",
+        "role": "crossbowman",
+        "tier": 4,
+        "file": "characters/western_empire_crossbowman_tier4.glb",
+        "rigged": false
+      },
+      {
+        "id": "western_empire_crossbowman_tier6",
+        "culture": "western_empire",
+        "role": "crossbowman",
+        "tier": 6,
+        "file": "characters/western_empire_crossbowman_tier6.glb",
+        "rigged": false
+      },
+      {
+        "id": "western_empire_cavalry_tier2",
+        "culture": "western_empire",
+        "role": "cavalry",
+        "tier": 2,
+        "file": "characters/western_empire_cavalry_tier2.glb",
+        "rigged": false
+      },
+      {
+        "id": "western_empire_cavalry_tier4",
+        "culture": "western_empire",
+        "role": "cavalry",
+        "tier": 4,
+        "file": "characters/western_empire_cavalry_tier4.glb",
+        "rigged": false
+      },
+      {
+        "id": "western_empire_cavalry_tier6",
+        "culture": "western_empire",
+        "role": "cavalry",
+        "tier": 6,
+        "file": "characters/western_empire_cavalry_tier6.glb",
+        "rigged": false
+      },
+      {
+        "id": "western_empire_horse_archer_tier2",
+        "culture": "western_empire",
+        "role": "horse_archer",
+        "tier": 2,
+        "file": "characters/western_empire_horse_archer_tier2.glb",
+        "rigged": false
+      },
+      {
+        "id": "western_empire_horse_archer_tier4",
+        "culture": "western_empire",
+        "role": "horse_archer",
+        "tier": 4,
+        "file": "characters/western_empire_horse_archer_tier4.glb",
+        "rigged": false
+      },
+      {
+        "id": "western_empire_horse_archer_tier6",
+        "culture": "western_empire",
+        "role": "horse_archer",
+        "tier": 6,
+        "file": "characters/western_empire_horse_archer_tier6.glb",
+        "rigged": false
+      },
+      {
+        "id": "western_empire_scout_tier2",
+        "culture": "western_empire",
+        "role": "scout",
+        "tier": 2,
+        "file": "characters/western_empire_scout_tier2.glb",
+        "rigged": false
+      },
+      {
+        "id": "western_empire_scout_tier4",
+        "culture": "western_empire",
+        "role": "scout",
+        "tier": 4,
+        "file": "characters/western_empire_scout_tier4.glb",
+        "rigged": false
+      },
+      {
+        "id": "western_empire_scout_tier6",
+        "culture": "western_empire",
+        "role": "scout",
+        "tier": 6,
+        "file": "characters/western_empire_scout_tier6.glb",
+        "rigged": false
+      }
+    ],
+    "equipment_added": [
+      "equipment/falchion.glb",
+      "equipment/short_sword.glb",
+      "equipment/tower_shield.glb",
+      "equipment/mail_hauberk.glb",
+      "equipment/two_handed_greatsword.glb",
+      "equipment/kite_shield.glb",
+      "equipment/round_shield.glb",
+      "equipment/scimitar.glb",
+      "equipment/arming_sword.glb",
+      "equipment/plate_cuirass.glb",
+      "equipment/lamellar_vest.glb",
+      "equipment/military_pick.glb",
+      "equipment/longbow.glb",
+      "equipment/leather_armor.glb",
+      "equipment/bastard_sword.glb",
+      "equipment/longsword.glb",
+      "equipment/spear.glb",
+      "equipment/war_axe.glb",
+      "equipment/heater_shield.glb"
+    ],
+    "horses_added": [
+      "horses/warhorse_bay.glb",
+      "horses/steppe_horse.glb",
+      "horses/warhorse_black.glb",
+      "horses/desert_horse.glb",
+      "horses/warhorse_grey.glb"
+    ],
+    "buildings_added": [
+      "buildings/palisade_section.glb",
+      "buildings/blacksmith_anvil.glb",
+      "buildings/watchtower.glb",
+      "buildings/stone_gatehouse.glb",
+      "buildings/siege_tower.glb",
+      "buildings/village_well.glb",
+      "buildings/wooden_dock.glb",
+      "buildings/stone_keep.glb",
+      "buildings/stone_wall_section.glb",
+      "buildings/granary.glb",
+      "buildings/battering_ram.glb",
+      "buildings/stable.glb",
+      "buildings/town_house.glb",
+      "buildings/blacksmith_workshop.glb",
+      "buildings/tavern.glb",
+      "buildings/village_longhouse.glb"
+    ],
+    "environment_added": [
+      "environment/barrel.glb",
+      "environment/stone_trough.glb",
+      "environment/campfire_ring.glb",
+      "environment/rock_boulder.glb",
+      "environment/deciduous_tree.glb",
+      "environment/hay_bale.glb",
+      "environment/wooden_crate.glb",
+      "environment/market_cart.glb",
+      "environment/fence_section.glb",
+      "environment/shrub.glb",
+      "environment/market_stall.glb"
+    ],
+    "note": "Static original meshes; characters and horses remain unrigged and unanimated."
+  },
+  "delivery": {
+    "archive_type": "single consolidated ZIP",
+    "hydrogen_instructions": "HYDROGEN_IMPORT_INSTRUCTIONS.txt",
+    "human_inventory": "ASSET_LIBRARY_INVENTORY.txt",
+    "note": "Consolidates the existing Phase 1 and Phase 2 asset library; it is not a claim that rigging, animation, UV polish, LODs, collision, or campaign-map data are complete."
+  },
+  "rigging_animation": {
+    "humanoid_models_rigged": 176,
+    "humanoid_joint_count": 20,
+    "humanoid_clips": [
+      "idle",
+      "walk",
+      "attack",
+      "death",
+      "run",
+      "block",
+      "hit",
+      "bow",
+      "crossbow",
+      "spear_thrust",
+      "mount",
+      "dismount",
+      "sword_slash",
+      "overhead_strike",
+      "shield_bash",
+      "kneel",
+      "recoil"
+    ],
+    "equine_models_rigged": 5,
+    "equine_joint_count": 16,
+    "equine_clips": [
+      "idle",
+      "walk",
+      "trot",
+      "gallop",
+      "canter",
+      "rear",
+      "turn_left",
+      "turn_right"
+    ],
+    "skinning_method": "automatic distance-weighted blending, up to four normalized joint influences per vertex",
+    "production_note": "Valid glTF skeletal skinning foundation; smooth multi-bone weight painting and animation polish remain recommended for hero-quality production.",
+    "polish_status": "automatic smooth-weight pass and expanded base action clips added; validate and hand-polish deformations, contacts, timing, and mounted synchronization in target engine",
+    "weight_validation": "all vertex WEIGHTS_0 vectors normalized to sum 1.0; zero-influence vertices use single-joint fallback; visual deformation inspection still required"
+  }
+}

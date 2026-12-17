@@ -7,10 +7,13 @@ import com.example.engine.BattleEngine
 import com.example.engine.CampaignEngine
 import com.example.engine.CommanderAndPrisonerEngine
 import com.example.engine.DiplomacyEngine
+import com.example.engine.DiplomaticPactRequest
 import com.example.engine.EconomyEngine
 import com.example.engine.LegacyAndPoliticsEngine
+import com.example.engine.NegotiationDeal
 import com.example.engine.QuestAndStoryEngine
 import com.example.engine.SmithingEngine
+import com.example.engine.SovereignPolicyIntent
 import com.example.engine.WorkshopAndCaravanEngine
 import com.example.model.*
 import org.junit.Assert.*
@@ -29,8 +32,8 @@ class IroncrownEngineTest {
             sigil = BannerSigil.AXE,
             bannerColorHex = 0xFF538E9B
         )
-        assertTrue(state.settlements.size >= 220)
-        assertTrue(state.factions.size == 6)
+        assertTrue(state.settlements.size >= 140)
+        assertEquals(8, state.factions.size)
         val ids = state.settlements.map { it.id }.toSet()
         assertEquals(state.settlements.size, ids.size)
         val villages = state.settlements.filter { it.type == SettlementType.VILLAGE }
@@ -43,6 +46,22 @@ class IroncrownEngineTest {
         val buy = EconomyEngine.calculateBuyPrice(grainEntry, state.hero.trade, state.hero.culture, 0)
         val sell = EconomyEngine.calculateSellPrice(grainEntry, state.hero.trade, state.hero.culture, 0)
         assertTrue(buy >= sell)
+    }
+
+    @Test
+    fun dailySupplyChainIsDeterministicForSameCampaignDay() {
+        val state = WorldCatalog.createInitialCampaign(
+            saveId = "deterministic_economy",
+            campaignName = "Deterministic Chronicle",
+            heroName = "Afnan",
+            culture = CultureId.VLANDIR,
+            background = HeroBackground.NOBLE_SQUIRE,
+            sigil = BannerSigil.LION,
+            bannerColorHex = 0xFFB23A36
+        )
+        val first = EconomyEngine.tickSupplyChainWorld(state.settlements, state.day)
+        val second = EconomyEngine.tickSupplyChainWorld(state.settlements, state.day)
+        assertEquals("Same day and settlement state must produce identical economy results", first, second)
     }
 
     @Test
@@ -618,7 +637,7 @@ class IroncrownEngineTest {
     }
 
     @Test
-    fun intimacyPregnancyBirthAndChildGrowthStagesWork() {
+    fun weeklyPregnancyRollBirthAndChildGrowthStagesWork() {
         val base = WorldCatalog.createInitialCampaign(
             saveId = "test_family",
             campaignName = "Heir Chronicle",
@@ -629,27 +648,34 @@ class IroncrownEngineTest {
             bannerColorHex = 0xFFB23A36L
         ).copy(playerGold = 15000)
 
-        val maiden = base.nobles.first { it.isEligibleForMarriage && it.isFemale }
+        val maiden = base.nobles.first { it.isEligibleForMarriage && it.isFemale && it.age <= 30 }
         val wedState = base.copy(
             nobles = base.nobles.map { if (it.id == maiden.id) it.copy(favorWithPlayer = 90) else it },
             hero = base.hero.copy(fame = 900)
         )
         val wedOut = LegacyAndPoliticsEngine.proposeMarriage(wedState, maiden.id)
         assertTrue(wedOut.success)
+        assertEquals(wedOut.state.day, wedOut.state.clan.marriageDay)
 
-        // Simulate pregnancy directly to verify birth + growth deterministically
-        val expectant = wedOut.state.copy(
-            clan = wedOut.state.clan.copy(
-                lastIntimateDay = wedOut.state.day,
-                spousePregnant = true,
-                pregnancyDueDay = wedOut.state.day + 28
-            )
+        // Before 7 days have passed, daily family tick must NOT roll pregnancy
+        val day5 = LegacyAndPoliticsEngine.processDailyFamilyTick(
+            wedOut.state.copy(day = wedOut.state.day + 5)
         )
-        val intimateBlocked = LegacyAndPoliticsEngine.spendIntimateTimeWithSpouse(expectant)
-        assertFalse(intimateBlocked.success)
+        assertFalse(day5.clan.spousePregnant)
 
-        // Advance day past pregnancyDueDay to deliver child
-        val born = LegacyAndPoliticsEngine.processDailyFamilyTick(expectant.copy(day = expectant.day + 28))
+        // At 7 days post-marriage, automatic weekly pregnancy check triggers using wife's age (<=32 -> 68%)
+        val conceived = LegacyAndPoliticsEngine.processWeeklyPregnancyCheck(
+            day5.copy(day = wedOut.state.day + 7),
+            forcedRoll = 10
+        )
+        assertTrue(conceived.clan.spousePregnant)
+        assertEquals(wedOut.state.day + 7, conceived.clan.lastPregnancyRollDay)
+        assertEquals(conceived.day + 28, conceived.clan.pregnancyDueDay)
+
+        // Advance day to pregnancyDueDay to deliver child
+        val born = LegacyAndPoliticsEngine.processDailyFamilyTick(
+            conceived.copy(day = conceived.clan.pregnancyDueDay)
+        )
         assertFalse(born.clan.spousePregnant)
         assertEquals(1, born.clan.children.size)
         assertEquals(0, born.clan.children.first().age)
@@ -665,6 +691,36 @@ class IroncrownEngineTest {
         repeat(4) { aged = LegacyAndPoliticsEngine.processYearlyAgingAndPolitics(aged) }
         assertTrue(aged.clan.children.first().educationStage >= 4)
         assertTrue(aged.clan.children.first().age >= 18)
+
+        // Female main hero married to an older husband uses hero.age (26 -> 68%) rather than husband's age (55 -> 6%)
+        val heroineBase = WorldCatalog.createInitialCampaign(
+            saveId = "test_female_hero",
+            campaignName = "Queen Chronicle",
+            heroName = "Freya",
+            culture = CultureId.STYRGJA,
+            background = HeroBackground.NOBLE_SQUIRE,
+            sigil = BannerSigil.STAG,
+            bannerColorHex = 0xFF3E6F9EL,
+            isFemale = true
+        )
+        val femaleWed = heroineBase.copy(
+            hero = heroineBase.hero.copy(isFemale = true, age = 26),
+            clan = heroineBase.clan.copy(
+                spouse = HeirMember(
+                    id = "heir_husband",
+                    name = "Old Lord",
+                    relation = "Spouse",
+                    culture = CultureId.STYRGJA,
+                    age = 55,
+                    isFemale = false
+                ),
+                marriageDay = 1,
+                lastPregnancyRollDay = 1
+            ),
+            day = 8
+        )
+        val femaleConceived = LegacyAndPoliticsEngine.processWeeklyPregnancyCheck(femaleWed, forcedRoll = 60)
+        assertTrue("Female hero age (26 -> 68%) should succeed at roll=60", femaleConceived.clan.spousePregnant)
     }
 
     @Test
@@ -1167,7 +1223,8 @@ class IroncrownEngineTest {
 
         val (bribedState, bribeMsg) = CampaignEngine.payCaptivityBribe(captiveState)
         assertNull(bribedState.pendingCaptivity)
-        assertEquals(base.playerGold - demand, bribedState.playerGold)
+        assertTrue(captiveState.playerGold < base.playerGold)
+        assertEquals(captiveState.playerGold - demand, bribedState.playerGold)
         assertTrue(bribeMsg.contains("bribe", ignoreCase = true))
 
         val (escapedState, escapeMsg) = CampaignEngine.endureCaptivityEscape(captiveState)
@@ -1646,7 +1703,8 @@ class IroncrownEngineTest {
         val secondCapture = CampaignEngine.applyBattleResult(base, defeat)
         val (afterAttempt, attemptMsg) = CampaignEngine.attemptCaptiveEscape(secondCapture)
         assertTrue(attemptMsg.isNotBlank())
-        assertTrue(afterAttempt.pendingCaptivity == null || afterAttempt.pendingCaptivity!!.escapeAttempts == 1)
+        val nextCap = afterAttempt.pendingCaptivity
+        assertTrue(nextCap == null || nextCap.escapeAttempts == 1)
     }
 
     @Test
@@ -1737,5 +1795,982 @@ class IroncrownEngineTest {
         assertNotNull(matured.partyId)
         assertTrue(afterYear.worldParties.any { it.id == matured.partyId && it.type == WorldPartyType.LORD })
         assertTrue(afterYear.dynamicCompanions.size >= runOne.dynamicCompanions.size)
+    }
+
+    @Test
+    fun threeKingdomsDiplomacyFiefTradeVassalizationAnnexationAndUltimatumsWork() {
+        val base = WorldCatalog.createInitialCampaign(
+            saveId = "test_3k_diplo",
+            campaignName = "Sovereign Diplomacy",
+            heroName = "Valerius",
+            culture = CultureId.EMPIRE,
+            background = HeroBackground.NOBLE_SQUIRE,
+            sigil = BannerSigil.CROWN,
+            bannerColorHex = 0xFF7B2CBFL
+        )
+        val targetFac = base.factions[1]
+        val thirdFac = base.factions[2]
+        val playerTown = base.settlements.first { it.type == SettlementType.TOWN && it.factionId != targetFac.id && it.factionId != thirdFac.id }
+        val eliteTroopId = base.playerTroops.first().troopId
+
+        var realmState = base.copy(
+            playerGold = 250_000,
+            dread = 90,
+            hero = base.hero.copy(fame = 1800, charisma = 6),
+            playerTroops = listOf(PartyTroopStack(eliteTroopId, 260)),
+            clan = base.clan.copy(
+                clanFounded = true,
+                tier = 5,
+                allegianceType = AllegianceType.RULER,
+                allegianceFactionId = "fac_player_kingdom",
+                influence = 400,
+                diplomaticCredibility = 85,
+                relationWithFactions = mapOf(targetFac.id to 40, thirdFac.id to 30)
+            ),
+            factions = base.factions + Faction(
+                id = "fac_player_kingdom",
+                name = "Grand Imperium",
+                culture = CultureId.EMPIRE,
+                rulerName = "Valerius",
+                colorHex = 0xFF7B2CBFL,
+                sigil = BannerSigil.CROWN,
+                treasury = 50_000,
+                nobleClansCount = 3
+            ),
+            settlements = base.settlements.map { s ->
+                if (s.id == playerTown.id || s.boundTownId == playerTown.id) {
+                    s.copy(factionId = "fac_player_kingdom", ownerName = "Valerius", ownedByPlayer = true)
+                } else s
+            }
+        )
+
+        // 1. Buy a border Castle (and bound villages) peacefully with Denars + Envoy Influence
+        val targetCastle = realmState.settlements.first { it.factionId == targetFac.id && it.type == SettlementType.CASTLE }
+        val boundVillages = realmState.settlements.filter { it.type == SettlementType.VILLAGE && it.boundTownId == targetCastle.id }.map { it.id }
+        val buyDeal = NegotiationDeal(
+            pactRequest = DiplomaticPactRequest.NONE,
+            offeredGold = 35_000,
+            demandedSettlementIds = listOf(targetCastle.id),
+            influenceToSpend = 20
+        )
+        val buyEval = DiplomacyEngine.evaluateNegotiationDeal(realmState, targetFac.id, buyDeal)
+        assertTrue("Expected wealthy kingdom offer to succeed: ${buyEval.reasons}", buyEval.accepted)
+        val buyOut = DiplomacyEngine.executeNegotiationDeal(realmState, targetFac.id, buyDeal)
+        assertTrue(buyOut.success)
+        realmState = buyOut.state
+        assertTrue(realmState.settlements.first { it.id == targetCastle.id }.ownedByPlayer)
+        assertTrue(boundVillages.all { vid -> realmState.settlements.first { it.id == vid }.factionId == "fac_player_kingdom" })
+
+        // 2. Proxy diplomacy: Incite war between targetFac and thirdFac
+        val proxyDeal = NegotiationDeal(
+            pactRequest = DiplomaticPactRequest.INCITE_WAR,
+            thirdPartyFactionId = thirdFac.id,
+            offeredGold = 18_000,
+            influenceToSpend = 25
+        )
+        val proxyOut = DiplomacyEngine.executeNegotiationDeal(realmState, targetFac.id, proxyDeal)
+        assertTrue("Expected proxy war deal to succeed: ${proxyOut.message}", proxyOut.success)
+        realmState = proxyOut.state
+        assertEquals(DiplomaticStance.WAR, DiplomacyEngine.getStance(realmState, targetFac.id, thirdFac.id))
+
+        // 3. Vassalize thirdFac (shrinking them to 1 fief + overwhelming player power so vassalage succeeds)
+        val thirdKeepId = realmState.settlements.first { it.factionId == thirdFac.id && it.type != SettlementType.VILLAGE }.id
+        val dwarfedState = realmState.copy(
+            settlements = realmState.settlements.map { s ->
+                if (s.factionId == thirdFac.id && s.type != SettlementType.VILLAGE && s.id != thirdKeepId) {
+                    s.copy(factionId = "fac_player_kingdom", ownerName = "Valerius", ownedByPlayer = true)
+                } else s
+            },
+            worldParties = realmState.worldParties.map { wp ->
+                if (wp.factionId == thirdFac.id) wp.copy(troops = emptyList(), defeatedUntilDay = realmState.day + 5) else wp
+            }
+        )
+        val vasDeal = NegotiationDeal(
+            pactRequest = DiplomaticPactRequest.VASSALIZE,
+            offeredGold = 15_000,
+            influenceToSpend = 30
+        )
+        val vasOut = DiplomacyEngine.executeNegotiationDeal(dwarfedState, thirdFac.id, vasDeal)
+        assertTrue("Expected vassalization to succeed: ${vasOut.message}", vasOut.success)
+        realmState = vasOut.state
+        assertEquals("fac_player_kingdom", realmState.factions.first { it.id == thirdFac.id }.vassalOfFactionId)
+        assertEquals(DiplomaticStance.VASSAL, DiplomacyEngine.getStance(realmState, "fac_player_kingdom", thirdFac.id))
+
+        // Daily tribute tick yields vassal gold
+        val goldBeforeTick = realmState.playerGold
+        val afterTick = DiplomacyEngine.dailyDiplomacyTick(realmState.copy(day = realmState.day + 1))
+        assertTrue(afterTick.playerGold > goldBeforeTick)
+
+        // 4. Confederate & Annex the vassal realm ("map painting without fighting")
+        val remainingThirdCount = afterTick.settlements.count { it.factionId == thirdFac.id }
+        assertTrue(remainingThirdCount > 0)
+        val annexDeal = NegotiationDeal(
+            pactRequest = DiplomaticPactRequest.ANNEX_REALM,
+            offeredGold = 25_000,
+            influenceToSpend = 40
+        )
+        val annexOut = DiplomacyEngine.executeNegotiationDeal(afterTick, thirdFac.id, annexDeal)
+        assertTrue("Expected confederation & annexation to succeed: ${annexOut.message}", annexOut.success)
+        assertEquals(0, annexOut.state.settlements.count { it.factionId == thirdFac.id })
+        assertTrue(annexOut.state.settlements.first { it.id == thirdKeepId }.ownedByPlayer)
+
+        // 5. Defied Ultimatum triggers war and drops diplomatic credibility
+        val hugeFiefs = annexOut.state.settlements
+            .filter { it.factionId == targetFac.id && it.type == SettlementType.TOWN }
+            .take(3)
+            .map { it.id }
+        val credBeforeUlt = annexOut.state.clan.diplomaticCredibility
+        val impossibleUltimatum = NegotiationDeal(
+            pactRequest = DiplomaticPactRequest.THREATEN_FIEF,
+            demandedSettlementIds = hugeFiefs,
+            demandedGold = 9000
+        )
+        val ultOut = DiplomacyEngine.executeNegotiationDeal(annexOut.state, targetFac.id, impossibleUltimatum)
+        assertFalse(ultOut.success)
+        assertEquals(DiplomaticStance.WAR, DiplomacyEngine.getStance(ultOut.state, "fac_player_kingdom", targetFac.id))
+        assertTrue(ultOut.state.clan.diplomaticCredibility < credBeforeUlt)
+    }
+
+    @Test
+    fun battleSpatialGridStepsFullArmyWithoutNanOrStall() {
+        val base = WorldCatalog.createInitialCampaign(
+            saveId = "test_perf_battle",
+            campaignName = "Iron Stress",
+            heroName = "Valerius",
+            culture = CultureId.EMPIRE,
+            background = HeroBackground.NOBLE_SQUIRE,
+            sigil = BannerSigil.CROWN,
+            bannerColorHex = 0xFFB23A36
+        ).copy(
+            playerTroops = listOf(
+                PartyTroopStack("emp_infantry", 40),
+                PartyTroopStack("emp_archer", 30),
+                PartyTroopStack("emp_cavalry", 30)
+            )
+        )
+        val enemyLord = base.worldParties.first { it.type == WorldPartyType.LORD }
+        val briefing = BattleBriefing(
+            battleType = BattleType.FIELD_BATTLE,
+            enemyName = enemyLord.name,
+            enemyPartyId = enemyLord.id,
+            settlementId = null,
+            enemyFactionId = enemyLord.factionId,
+            enemyTroops = listOf(
+                PartyTroopStack("vla_infantry", 40),
+                PartyTroopStack("vla_crossbow", 30),
+                PartyTroopStack("vla_knight", 30)
+            ),
+            enemyTotalPower = 500,
+            playerTotalPower = 500
+        )
+        var battle = BattleEngine.createBattle(base, briefing).copy(isDeploymentPhase = false)
+        repeat(60) {
+            battle = BattleEngine.stepBattle(battle, 0.016f)
+        }
+        assertTrue(battle.elapsedSeconds > 0.9f)
+        assertTrue(battle.units.all { u -> u.x.isFinite() && u.y.isFinite() && u.hp.isFinite() })
+    }
+
+    @Test
+    fun warbandMarriageReadinessGateNobleOpinionsAndDefectionBreakdownWork() {
+        val base = WorldCatalog.createInitialCampaign(
+            saveId = "test_warband_depth",
+            campaignName = "Squire Chronicle",
+            heroName = "Percival",
+            culture = CultureId.VLANDIR,
+            background = HeroBackground.NOBLE_SQUIRE,
+            sigil = BannerSigil.LION,
+            bannerColorHex = 0xFFB23A36L,
+            isFemale = false
+        ).let {
+            it.copy(
+                hero = it.hero.copy(fame = 10),
+                clan = it.clan.copy(clanFounded = false, tier = 0)
+            )
+        }
+        val daughter = base.nobles.first {
+            it.alive && it.isFemale && it.age >= 18 && it.spouseNobleId == null && it.parentNobleId != null
+        }
+        val parent = base.nobles.first { it.id == daughter.parentNobleId }
+
+        // Unproven hero gets Warband-style refusal ("Your journey has scarcely begun... You have yet to experience the world")
+        val readinessBlocked = LegacyAndPoliticsEngine.evaluateMarriageReadiness(base, daughter, parent)
+        assertFalse(readinessBlocked.allowed)
+        assertTrue(readinessBlocked.refusalLine.contains("journey has scarcely begun", ignoreCase = true))
+        assertTrue(readinessBlocked.refusalLine.contains("experience the world", ignoreCase = true))
+
+        val earlyPropose = LegacyAndPoliticsEngine.proposeMarriage(
+            state = base.copy(playerGold = 20_000),
+            targetNobleId = daughter.id,
+            dowryGold = 15_000
+        )
+        assertFalse(earlyPropose.success)
+        assertTrue(earlyPropose.message.contains("experience the world", ignoreCase = true))
+
+        // Proven hero with founded clan & fame passes readiness gate and receives reactive opinions
+        val proven = base.copy(
+            hero = base.hero.copy(fame = 220),
+            clan = base.clan.copy(
+                clanFounded = true,
+                tier = 2,
+                allegianceType = AllegianceType.RULER,
+                allegianceFactionId = "fac_player_kingdom",
+                influence = 100
+            ),
+            playerGold = 25_000
+        )
+        val readinessOk = LegacyAndPoliticsEngine.evaluateMarriageReadiness(proven, daughter, parent)
+        assertTrue(readinessOk.allowed)
+        val playerOpinion = LegacyAndPoliticsEngine.generateNobleOpinionOfPlayer(proven, parent)
+        val liegeOpinion = LegacyAndPoliticsEngine.generateNobleOpinionOfLiege(proven, parent)
+        assertTrue(playerOpinion.isNotBlank())
+        assertTrue(liegeOpinion.isNotBlank())
+
+        val defection = LegacyAndPoliticsEngine.persuadeDefectionBreakdown(proven, parent)
+        assertTrue(defection.reasons.isNotEmpty())
+        assertTrue(defection.chancePct in 5..95)
+    }
+
+    @Test
+    fun tavernKeeperCompanionArrivalsAndNoblePhysicalPresenceTrackProperly() {
+        val base = WorldCatalog.createInitialCampaign(
+            saveId = "test_tavern_presence",
+            campaignName = "Traveler Chronicle",
+            heroName = "Garrett",
+            culture = CultureId.EMPIRE,
+            background = HeroBackground.MERCHANT_CARAVANER,
+            sigil = BannerSigil.CROWN,
+            bannerColorHex = 0xFF7B4E93L
+        )
+        val town = base.settlements.first { it.type == SettlementType.TOWN }
+        val keeper = QuestAndStoryEngine.tavernKeeperForTown(town)
+        assertEquals("Tavernkeeper", keeper.roleTitle)
+        assertTrue(keeper.greeting.isNotBlank())
+
+        // Verify unhired companions are only physically stationed where listed in tavernCompanionIds
+        val remoteComp = WorldCatalog.companions.first { it.id !in town.tavernCompanionIds && it.id !in base.clan.companionIds }
+        assertFalse(remoteComp.id in town.tavernCompanionIds)
+
+        // Crossing into Day 2 (even day) rotates an unhired companion into a Town's tavernCompanionIds
+        val day1End = base.copy(day = 1, hourOfDay = 23.9f, waitingInSettlementId = town.id, isPaused = false, timeSpeed = 1)
+        val day2 = CampaignEngine.stepCampaign(day1End, 1.0f).state
+        assertEquals(2, day2.day)
+        assertTrue(day2.settlements.any { it.type == SettlementType.TOWN && it.tavernCompanionIds.isNotEmpty() })
+
+        // Resting lord party populates noble.currentLocationId; marching lord party clears currentLocationId & updates lastSeenSettlementId
+        val lord = day2.nobles.first { it.alive && it.partyId != null }
+        val restTown = day2.settlements.first { it.type == SettlementType.TOWN && it.factionId == lord.factionId }
+        val restingState = day2.copy(
+            day = 3,
+            hourOfDay = 23.9f,
+            waitingInSettlementId = town.id,
+            worldParties = day2.worldParties.map { wp ->
+                if (wp.id == lord.partyId) {
+                    wp.copy(
+                        x = restTown.x,
+                        y = restTown.y,
+                        targetX = restTown.x,
+                        targetY = restTown.y,
+                        restingSettlementId = restTown.id,
+                        restingUntilDay = 8,
+                        troops = listOf(PartyTroopStack("emp_legionary", 40))
+                    )
+                } else wp
+            }
+        )
+        val syncedResting = CampaignEngine.stepCampaign(restingState, 1.0f).state
+        val restingNoble = syncedResting.nobles.first { it.id == lord.id }
+        assertEquals(restTown.id, restingNoble.currentLocationId)
+        assertEquals(restTown.id, restingNoble.lastSeenSettlementId)
+
+        val marchingState = syncedResting.copy(
+            day = 9,
+            hourOfDay = 23.9f,
+            waitingInSettlementId = town.id,
+            worldParties = syncedResting.worldParties.map { wp ->
+                if (wp.id == lord.partyId) {
+                    wp.copy(
+                        x = restTown.x + 25f,
+                        y = restTown.y + 15f,
+                        restingSettlementId = null,
+                        restingUntilDay = 0
+                    )
+                } else wp
+            }
+        )
+        val syncedMarching = CampaignEngine.stepCampaign(marchingState, 1.0f).state
+        val marchingNoble = syncedMarching.nobles.first { it.id == lord.id }
+        assertNull(marchingNoble.currentLocationId)
+        assertNotNull(marchingNoble.lastSeenSettlementId)
+    }
+
+    @Test
+    fun medievalCasusBelliHostagesMarriagePactPrisonerReleaseAndTreasuriesWork() {
+        val base = WorldCatalog.createInitialCampaign(
+            saveId = "test_medieval_treasury",
+            campaignName = "Coffers & Wards",
+            heroName = "Aurelian",
+            culture = CultureId.EMPIRE,
+            background = HeroBackground.NOBLE_SQUIRE,
+            sigil = BannerSigil.CROWN,
+            bannerColorHex = 0xFF7B2CBFL
+        )
+        val distantFac = base.factions.first { it.id == "fac_asarai" }
+        val realmSetup = base.copy(
+            playerGold = 80_000,
+            hero = base.hero.copy(fame = 900, charisma = 5),
+            clan = base.clan.copy(
+                clanFounded = true,
+                tier = 4,
+                allegianceType = AllegianceType.RULER,
+                allegianceFactionId = "fac_player_kingdom",
+                influence = 200,
+                diplomaticCredibility = 80
+            ),
+            factions = base.factions.map { f ->
+                // Ensure no ancestral or border claim triggers against fac_asarai for unprovoked test
+                f
+            } + Faction(
+                id = "fac_player_kingdom",
+                name = "House Aurelian",
+                culture = CultureId.KHUZAAR,
+                rulerName = "Aurelian",
+                colorHex = 0xFF7B2CBFL,
+                sigil = BannerSigil.CROWN,
+                treasury = 12_000
+            ),
+            settlements = base.settlements.map { s ->
+                if (s.id == "sty_balgard" || s.boundTownId == "sty_balgard") {
+                    s.copy(factionId = "fac_player_kingdom", ownerName = "Aurelian", ownedByPlayer = true)
+                } else if (s.factionId == distantFac.id) {
+                    s.copy(culture = CultureId.ASARAI)
+                } else s
+            }
+        )
+
+        // 1. Sandbox War Declaration: No Casus Belli required, no credibility penalty when no active pact is broken
+        val unprovoked = DiplomacyEngine.declareWar(realmSetup, distantFac.id)
+        assertTrue(unprovoked.success)
+        assertEquals(realmSetup.clan.diplomaticCredibility, unprovoked.state.clan.diplomaticCredibility)
+        assertTrue(distantFac.id in unprovoked.state.factions.first { it.id == "fac_player_kingdom" }.warsWith)
+
+        // 2. Negotiation Deal with Hostages, Dynastic Marriage Pact & Captured Lord release
+        val targetFac = realmSetup.factions.first { it.id == "fac_vlandir" }
+        val captiveLord = CapturedLord(
+            id = "cap_vla_test",
+            sourcePartyId = "party_vla_test",
+            name = "Baron Gervase",
+            factionId = targetFac.id,
+            culture = CultureId.VLANDIR,
+            level = 12,
+            ransomValue = 1600,
+            capturedDay = realmSetup.day
+        )
+        val dealState = realmSetup.copy(capturedLords = listOf(captiveLord))
+        val treatyDeal = NegotiationDeal(
+            pactRequest = DiplomaticPactRequest.NON_AGGRESSION,
+            offeredGold = 12_000,
+            offeredHostages = 1,
+            includeMarriagePact = true,
+            offeredPrisonerCount = 1,
+            influenceToSpend = 15
+        )
+        val eval = DiplomacyEngine.evaluateNegotiationDeal(dealState, targetFac.id, treatyDeal)
+        assertTrue(eval.reasons.any { it.first.contains("Hostage", ignoreCase = true) })
+        assertTrue(eval.reasons.any { it.first.contains("Marriage", ignoreCase = true) })
+        assertTrue(eval.reasons.any { it.first.contains("Release", ignoreCase = true) })
+        val signed = DiplomacyEngine.executeNegotiationDeal(dealState, targetFac.id, treatyDeal)
+        assertTrue("Expected hostage/marriage deal to succeed: ${signed.message}", signed.success)
+        assertTrue(signed.state.capturedLords.none { it.id == captiveLord.id })
+        val treaty = DiplomacyEngine.getTreaty(signed.state, "fac_player_kingdom", targetFac.id)
+        assertNotNull(treaty)
+        assertTrue(treaty!!.marriagePact)
+        assertTrue(treaty.hostageCountA + treaty.hostageCountB >= 1)
+
+        // 3. Multi-tier Treasury: Clan deposit/withdraw, subordinate withdrawal blocked, patron contribution, stipend army expansion
+        val (depositedClan, _) = CampaignEngine.transferClanTreasury(signed.state, toClan = true, amount = 2000)
+        assertEquals(signed.state.playerGold - 2000, depositedClan.playerGold)
+        assertEquals(signed.state.clan.clanTreasury + 2000, depositedClan.clan.clanTreasury)
+
+        val vassalState = depositedClan.copy(
+            clan = depositedClan.clan.copy(
+                allegianceType = AllegianceType.VASSAL,
+                allegianceFactionId = targetFac.id
+            )
+        )
+        val (blockedDraw, blockedMsg) = CampaignEngine.manageKingdomTreasury(vassalState, deposit = false, amount = 500)
+        assertTrue(blockedMsg.contains("Sovereign Ruler", ignoreCase = true))
+        assertEquals(vassalState.playerGold, blockedDraw.playerGold)
+
+        val vassalBeforeTreasury = vassalState.factions.first { it.id == targetFac.id }.treasury
+        val (contributed, _) = CampaignEngine.contributeToFactionTreasury(vassalState, targetFac.id, 600)
+        assertTrue(contributed.clan.influence > vassalState.clan.influence)
+        assertTrue(contributed.clan.vassalMerit > vassalState.clan.vassalMerit)
+        assertEquals(vassalBeforeTreasury + 600, contributed.factions.first { it.id == targetFac.id }.treasury)
+
+        // Sovereign grants 500g stipend from Kingdom Treasury to a loyal lord warband near a friendly settlement -> musters troops from pool
+        val ownedTown = depositedClan.settlements.first { it.ownedByPlayer && it.recruitPool.values.sum() > 0 }
+        val testLordParty = WorldParty(
+            id = "party_loyal_test",
+            name = "Lord Test's Host",
+            type = WorldPartyType.LORD,
+            factionId = "fac_player_kingdom",
+            x = ownedTown.x,
+            y = ownedTown.y,
+            targetX = ownedTown.x,
+            targetY = ownedTown.y,
+            restingSettlementId = ownedTown.id,
+            troops = listOf(PartyTroopStack("emp_infantry", 12)),
+            gold = 200,
+            speed = 40f,
+            homeCulture = CultureId.EMPIRE
+        )
+        val rulerWithHost = depositedClan.copy(worldParties = depositedClan.worldParties + testLordParty)
+        val (afterStipend, stipendMsg) = CampaignEngine.allocateTreasuryStipend(rulerWithHost, testLordParty.id, 500)
+        assertTrue("Expected stipend expansion message: $stipendMsg", stipendMsg.contains("troop", ignoreCase = true))
+        val expandedHost = afterStipend.worldParties.first { it.id == testLordParty.id }
+        assertTrue(expandedHost.totalHealthy > testLordParty.totalHealthy)
+        assertEquals(rulerWithHost.factions.first { it.id == "fac_player_kingdom" }.treasury - 500, afterStipend.factions.first { it.id == "fac_player_kingdom" }.treasury)
+    }
+
+    @Test
+    fun diplomatEnvoysSovereignCounselMarshalElectionOrdersAndBannerlordFiefsWork() {
+        val base = WorldCatalog.createInitialCampaign(
+            saveId = "test_diplomat_marshal",
+            campaignName = "Sovereign Chronicle",
+            heroName = "Cassian",
+            culture = CultureId.EMPIRE,
+            background = HeroBackground.NOBLE_SQUIRE,
+            sigil = BannerSigil.CROWN,
+            bannerColorHex = 0xFF7B2CBFL
+        ).copy(
+            playerGold = 35_000,
+            hero = WorldCatalog.createInitialCampaign(
+                saveId = "test_h",
+                campaignName = "Sovereign Chronicle",
+                heroName = "Cassian",
+                culture = CultureId.EMPIRE,
+                background = HeroBackground.NOBLE_SQUIRE,
+                sigil = BannerSigil.CROWN,
+                bannerColorHex = 0xFF7B2CBFL
+            ).hero.copy(fame = 900, charisma = 5, prowess = 5)
+        )
+
+        // 1. Non-Ruler Sovereign Gate: Vassal cannot dispatch formal diplomatic envoys directly
+        val empFac = base.factions.first { it.id == "fac_empire" }
+        val vassalBase = base.copy(
+            clan = base.clan.copy(
+                clanFounded = true,
+                tier = 3,
+                allegianceType = AllegianceType.VASSAL,
+                allegianceFactionId = empFac.id,
+                influence = 120,
+                vassalMerit = 85
+            )
+        )
+        val enemyFac = vassalBase.factions.first { it.id != empFac.id }
+        val blockedEnvoy = DiplomacyEngine.dispatchDiplomaticEnvoy(
+            state = vassalBase,
+            targetFactionId = enemyFac.id,
+            purpose = EnvoyPurpose.DECLARE_WAR
+        )
+        assertFalse(blockedEnvoy.success)
+        assertTrue(blockedEnvoy.message.contains("Sovereign", ignoreCase = true))
+
+        // 2. Medieval Sovereign Counsel: Vassal persuades Faction Leader in person
+        val empRuler = vassalBase.nobles.first { it.isRuler && it.factionId == empFac.id }
+        val friendlyVassal = vassalBase.copy(
+            nobles = vassalBase.nobles.map {
+                if (it.id == empRuler.id) it.copy(favorWithPlayer = 85) else it
+            }
+        )
+        val report = DiplomacyEngine.evaluateSovereignPersuasion(
+            state = friendlyVassal,
+            sovereignNoble = friendlyVassal.nobles.first { it.id == empRuler.id },
+            targetFactionId = enemyFac.id,
+            intent = SovereignPolicyIntent.URGE_WAR,
+            giftGold = 500
+        )
+        assertNull(report.blocker)
+        assertTrue(report.chancePct in 12..95)
+        assertTrue(report.factors.any { it.first.contains("Favor", ignoreCase = true) })
+
+        val counselSuccess = DiplomacyEngine.persuadeSovereignPolicy(
+            state = friendlyVassal,
+            sovereignNobleId = empRuler.id,
+            targetFactionId = enemyFac.id,
+            intent = SovereignPolicyIntent.URGE_WAR,
+            giftGold = 500,
+            forcedRoll = 1
+        )
+        assertTrue(counselSuccess.success)
+        assertEquals(DiplomaticStance.WAR, DiplomacyEngine.getStance(counselSuccess.state, empFac.id, enemyFac.id))
+
+        // 3. Chief of War (Marshal) 2-Year (168-day) Election Cycle + Strategic Orders + Battle Allies
+        val dueMarshalState = friendlyVassal.copy(
+            day = LegacyAndPoliticsEngine.MARSHAL_TERM_DAYS + 5,
+            factions = friendlyVassal.factions.map {
+                if (it.id == empFac.id) it.copy(chiefOfWarId = null, chiefOfWarName = null, lastMarshalElectionDay = 1) else it
+            }
+        )
+        val summoned = LegacyAndPoliticsEngine.triggerMarshalElectionIfDue(dueMarshalState)
+        assertNotNull("Expected Marshal election prompt on vacancy / 2-year term", summoned.pendingMarshalElection)
+        val voteOut = LegacyAndPoliticsEngine.castMarshalElectionVote(summoned, "PLAYER", extraInfluenceSpent = 50)
+        assertTrue(voteOut.success)
+        assertEquals("PLAYER", voteOut.state.factions.first { it.id == empFac.id }.chiefOfWarId)
+        assertTrue(LegacyAndPoliticsEngine.isPlayerFactionCommander(voteOut.state))
+
+        val enemyTown = voteOut.state.settlements.first { it.factionId == enemyFac.id && it.type == SettlementType.TOWN }
+        val orderOut = LegacyAndPoliticsEngine.issueStrategicOrder(
+            state = voteOut.state,
+            orderType = StrategicOrderType.ATTACK_SETTLEMENT,
+            settlementId = enemyTown.id
+        )
+        assertTrue(orderOut.success)
+        assertEquals(StrategicOrderType.ATTACK_SETTLEMENT, orderOut.state.factions.first { it.id == empFac.id }.strategicOrder)
+
+        val nearbyAlliedParty = WorldParty(
+            id = "party_allied_reinforce",
+            name = "Baron Allied Host",
+            type = WorldPartyType.LORD,
+            factionId = empFac.id,
+            x = orderOut.state.playerX + 18f,
+            y = orderOut.state.playerY + 12f,
+            targetX = orderOut.state.playerX,
+            targetY = orderOut.state.playerY,
+            troops = listOf(PartyTroopStack("emp_infantry", 8)),
+            gold = 400,
+            speed = 40f
+        )
+        val stateWithAlly = orderOut.state.copy(worldParties = orderOut.state.worldParties + nearbyAlliedParty)
+        val gathered = CampaignEngine.gatherNearbyAlliedReinforcements(stateWithAlly)
+        assertTrue("Expected nearby allied warband to reinforce", gathered.second.contains("Baron Allied Host"))
+        val banditEnemy = stateWithAlly.worldParties.first { it.type == WorldPartyType.BANDIT }
+        val alliedBriefing = BattleBriefing(
+            battleType = BattleType.FIELD_BATTLE,
+            enemyName = banditEnemy.name,
+            enemyPartyId = banditEnemy.id,
+            settlementId = null,
+            enemyFactionId = null,
+            enemyTroops = banditEnemy.troops,
+            enemyTotalPower = 80,
+            playerTotalPower = 200,
+            alliedTroops = gathered.first,
+            alliedLordNames = gathered.second
+        )
+        val alliedBattle = BattleEngine.createBattle(stateWithAlly, alliedBriefing)
+        assertTrue(alliedBattle.units.any { it.isPlayerTeam && it.isAlliedReinforcement })
+        // Killing only allied reinforcement units does NOT deduct from player's own warband losses
+        val battleWithDeadAlly = alliedBattle.copy(
+            units = alliedBattle.units.map { u -> if (u.isAlliedReinforcement) u.copy(alive = false) else u },
+            isFinished = true,
+            playerWon = true
+        )
+        val alliedResult = BattleEngine.buildResultFromBattle(stateWithAlly, battleWithDeadAlly)
+        assertTrue(alliedResult.playerLossesKilled.isEmpty())
+
+        // 4. Ruler Kingdom: Hire Royal Diplomat -> Situation Analysis + Acceptance Boost -> Envoy Dispatch -> Arrival Counter-Offer / Acceptance
+        val rulerKingdom = stateWithAlly.copy(
+            factions = stateWithAlly.factions + Faction(
+                id = "fac_cassian_realm",
+                name = "Crown of Cassian",
+                culture = CultureId.EMPIRE,
+                colorHex = 0xFF7B2CBFL,
+                rulerName = "Cassian",
+                sigil = BannerSigil.CROWN,
+                treasury = 12_000
+            ),
+            clan = stateWithAlly.clan.copy(
+                allegianceType = AllegianceType.RULER,
+                allegianceFactionId = "fac_cassian_realm",
+                diplomaticCredibility = 75
+            ),
+            settlements = stateWithAlly.settlements.map { s ->
+                if (s.id == "emp_epicrotea" || s.boundTownId == "emp_epicrotea") {
+                    s.copy(factionId = "fac_cassian_realm", ownedByPlayer = true, ownerName = "Cassian")
+                } else s
+            }
+        )
+        val candidate = DiplomacyEngine.diplomatCatalog.first()
+        val hiredOut = DiplomacyEngine.hireKingdomDiplomat(rulerKingdom, candidate.id)
+        assertTrue(hiredOut.success)
+        assertEquals(candidate.id, hiredOut.state.factions.first { it.id == "fac_cassian_realm" }.diplomatId)
+
+        val advice = DiplomacyEngine.analyzeDiplomaticSituation(hiredOut.state)
+        assertTrue(advice.isNotEmpty())
+
+        val targetPeaceFac = hiredOut.state.factions.first { it.id == "fac_vlandir" }
+        val dealBeforeDiplomat = DiplomacyEngine.evaluateNegotiationDeal(
+            rulerKingdom,
+            targetPeaceFac.id,
+            NegotiationDeal(pactRequest = DiplomaticPactRequest.TRADE_PACT, offeredGold = 4000)
+        )
+        val dealWithDiplomat = DiplomacyEngine.evaluateNegotiationDeal(
+            hiredOut.state,
+            targetPeaceFac.id,
+            NegotiationDeal(pactRequest = DiplomaticPactRequest.TRADE_PACT, offeredGold = 4000)
+        )
+        assertTrue(
+            "Royal Diplomat should improve deal score (${dealBeforeDiplomat.netScore} -> ${dealWithDiplomat.netScore})",
+            dealWithDiplomat.netScore > dealBeforeDiplomat.netScore
+        )
+
+        // Dispatch overland envoy -> confirm it moves toward target and triggers EnvoyResponseOffer upon arrival
+        val envoyOut = DiplomacyEngine.dispatchDiplomaticEnvoy(
+            state = hiredOut.state,
+            targetFactionId = targetPeaceFac.id,
+            purpose = EnvoyPurpose.TREATY_DEAL,
+            deal = NegotiationDeal(
+                pactRequest = DiplomaticPactRequest.NON_AGGRESSION,
+                offeredGold = 12_000
+            )
+        )
+        assertTrue(envoyOut.success)
+        assertEquals(1, envoyOut.state.activeEnvoys.size)
+
+        var marchingEnvoyState = envoyOut.state
+        var safety = 0
+        while (marchingEnvoyState.activeEnvoys.isNotEmpty() && marchingEnvoyState.pendingEnvoyResponse == null && safety < 200) {
+            marchingEnvoyState = DiplomacyEngine.advanceDiplomaticEnvoys(marchingEnvoyState, 0.25f)
+            safety++
+        }
+        assertNotNull("Expected envoy arrival to populate pendingEnvoyResponse", marchingEnvoyState.pendingEnvoyResponse)
+        val resolvedEnvoy = DiplomacyEngine.resolveEnvoyResponse(marchingEnvoyState, accept = true)
+        assertTrue(resolvedEnvoy.success)
+        assertNull(resolvedEnvoy.state.pendingEnvoyResponse)
+
+        // 5. Bannerlord Performance-Based Fief Distribution & Crown Demesne Retention
+        val targetCastle = rulerKingdom.settlements.first { it.type == SettlementType.CASTLE && it.factionId != "fac_cassian_realm" }
+        val capturedCastle = targetCastle.copy(factionId = "fac_cassian_realm")
+        val playerWithVassals = rulerKingdom.copy(
+            settlements = rulerKingdom.settlements.map { if (it.id == targetCastle.id) capturedCastle else it },
+            nobles = rulerKingdom.nobles.mapIndexed { idx, n ->
+                if (!n.isRuler && idx < 2) n.copy(factionId = "fac_cassian_realm", loyaltyToRuler = 70) else n
+            }
+        )
+        val fiefVote = CampaignEngine.buildFiefDistributionVote(
+            state = playerWithVassals,
+            settlement = capturedCastle,
+            capturedByPlayer = true,
+            captorLordName = "Cassian"
+        )
+        assertTrue(fiefVote.canKeepInCrown)
+        assertTrue(fiefVote.candidates.any { it.isCrownKeep && it.wasCaptor })
+        val (keptCrownState, _) = CampaignEngine.resolveFiefDistribution(
+            playerWithVassals.copy(pendingFiefDistribution = fiefVote),
+            candidateId = "CROWN_KEEP",
+            extraInfluenceSpent = 0
+        )
+        val updatedCastle = keptCrownState.settlements.first { it.id == targetCastle.id }
+        assertTrue(updatedCastle.ownedByPlayer)
+        assertEquals("Cassian", updatedCastle.ownerName)
+    }
+
+    @Test
+    fun bannerlordFactionsTroopsTacticsHealingNonMagicRecruitmentAndTaxationWork() {
+        val state = WorldCatalog.createInitialCampaign(
+            saveId = "test_bannerlord_6",
+            campaignName = "Calradia Divided",
+            heroName = "Lucien",
+            culture = CultureId.EMPIRE,
+            background = HeroBackground.NOBLE_SQUIRE,
+            sigil = BannerSigil.CROWN,
+            bannerColorHex = 0xFF7B2CBFL
+        )
+
+        // 1 & 2. All 8 Bannerlord Factions (Northern, Western, Southern Empire + 5 Kingdoms) & Canonical Settlements
+        val factionIds = state.factions.map { it.id }.toSet()
+        assertTrue("fac_north_empire" in factionIds)
+        assertTrue("fac_west_empire" in factionIds)
+        assertTrue("fac_empire" in factionIds)
+        assertTrue(state.factions.any { it.id == "fac_north_empire" && it.rulerName == "Archon Lucon" })
+        assertTrue(state.factions.any { it.id == "fac_west_empire" && it.rulerName == "Emperor Garios" })
+        assertTrue(state.factions.any { it.id == "fac_empire" && it.rulerName == "Empress Rhagaea" })
+        assertTrue(state.settlements.any { it.id == "sty_varnovapol" })
+        assertTrue(state.settlements.any { it.id == "asa_qasira" })
+
+        // Verify all major towns/castles have bound villages and road connectivity
+        val townsAndCastles = state.settlements.filter { it.type != SettlementType.VILLAGE }
+        assertTrue(townsAndCastles.size >= 40)
+        val boundTowns = state.settlements.filter { it.type == SettlementType.VILLAGE }.mapNotNull { it.boundTownId }.toSet()
+        assertTrue(townsAndCastles.all { it.id in boundTowns })
+
+        // 3. Battle Counter-Logic: Pike bracing vs Cavalry & Unshielded vs Shielded vs Horse Archer skirmish
+        val pikeBriefing = BattleBriefing(
+            battleType = BattleType.FIELD_BATTLE,
+            enemyName = "Vlandian Lancers",
+            enemyPartyId = "test_lancers",
+            settlementId = null,
+            enemyFactionId = "fac_vlandir",
+            enemyTroops = listOf(PartyTroopStack("vla_banner_knight", 6)),
+            enemyTotalPower = 200,
+            playerTotalPower = 200
+        )
+        val pikeState = state.copy(
+            playerTroops = listOf(PartyTroopStack("vla_pikeman", 8))
+        )
+        var pikeBattle = BattleEngine.createBattle(pikeState, pikeBriefing).copy(isDeploymentPhase = false)
+        pikeBattle = BattleEngine.triggerPlayerAttack(pikeBattle)
+        assertTrue(pikeBattle.units.any { it.isPlayerTeam && !it.isHero && it.isAntiCavalry })
+        repeat(240) {
+            if (!pikeBattle.isFinished) {
+                pikeBattle = BattleEngine.stepBattle(pikeBattle, 0.033f)
+            }
+        }
+        // Pike bracing engages and damages charging cavalry
+        assertTrue(pikeBattle.elapsedSeconds > 4.0f)
+        assertTrue(pikeBattle.units.any { !it.isPlayerTeam && it.hp < it.maxHp })
+
+        // Horse Archer skirmishing setup
+        val haState = state.copy(playerTroops = listOf(PartyTroopStack("khu_khan_guard", 4)))
+        val haBattle = BattleEngine.createBattle(haState, pikeBriefing)
+        assertTrue(haBattle.units.any { it.isPlayerTeam && it.isMounted && it.isRanged && it.isAntiCavalry })
+
+        // 4. Gradual Post-Battle Healing + Defeat Plunder Penalties (Denars, Cargo, Prisoners, Low HP)
+        val richStart = state.copy(
+            playerGold = 2000,
+            playerMorale = 80,
+            inventoryGoods = mapOf(TradeGoodId.GRAIN.name to 10, TradeGoodId.SILK.name to 6),
+            playerPrisoners = listOf(PrisonerStack("bandit_looter", 5)),
+            clan = state.clan.copy(renown = 40),
+            playerTroops = listOf(PartyTroopStack("emp_infantry", 10))
+        )
+        val defeatResult = BattleResult(
+            victory = false,
+            battleType = BattleType.FIELD_BATTLE,
+            enemyPartyId = "bandit_1",
+            enemyName = "Steppe Raiders",
+            settlementId = null,
+            enemyFactionId = null,
+            allyKills = 2,
+            playerLossesKilled = mapOf("emp_infantry" to 4),
+            playerLossesWounded = mapOf("emp_infantry" to 5),
+            enemyCapturedPrisoners = emptyList(),
+            lootGold = 0,
+            lootGoods = emptyMap(),
+            renownGained = 0,
+            influenceGained = 0,
+            heroXpGained = 10,
+            troopXpGained = 10,
+            heroFatalBlow = false
+        )
+        val defeated = CampaignEngine.applyBattleResult(richStart, defeatResult)
+        assertTrue("Gold must be plundered on defeat", defeated.playerGold < richStart.playerGold)
+        assertTrue("Goods must be plundered on defeat", (defeated.inventoryGoods[TradeGoodId.GRAIN.name] ?: 0) < 10)
+        assertTrue("Prisoners must escape on defeat", defeated.playerPrisoners.isEmpty())
+        assertTrue("Hero HP stays low until rested", defeated.hero.currentHp < 40)
+        assertEquals(1, defeated.playerTroops.first().healthyCount)
+        assertEquals(5, defeated.playerTroops.first().woundedCount)
+
+        // Advance 1 day: healing is gradual, NOT instant
+        val afterOneDay = CampaignEngine.stepCampaign(
+            defeated.copy(waitingInSettlementId = null, isPaused = false, hourOfDay = 23f, timeSpeed = 1, pendingCaptivity = null),
+            2.5f
+        ).state
+        val woundedAfterDay1 = afterOneDay.playerTroops.sumOf { it.woundedCount }
+        assertTrue("Wounded troops recover gradually over days (wounded=$woundedAfterDay1)", woundedAfterDay1 in 1..4)
+        assertTrue("Hero heals gradually over days", afterOneDay.hero.currentHp > defeated.hero.currentHp && afterOneDay.hero.currentHp < richStart.hero.maxHp)
+
+        // 5. Non-Magical AI Troop Recovery: Defeated AI Lord returns with small retinue (<=12), not 50-70 troops
+        val aiLord = state.worldParties.first { it.type == WorldPartyType.LORD }
+        val depletedLord = aiLord.copy(troops = emptyList(), defeatedUntilDay = state.day + 1)
+        val afterRespawnStep = CampaignEngine.stepCampaign(
+            state.copy(
+                isPaused = false,
+                hourOfDay = 23f,
+                timeSpeed = 1,
+                worldParties = state.worldParties.map { if (it.id == depletedLord.id) depletedLord else it }
+            ),
+            2.5f
+        ).state
+        val recoveredLord = afterRespawnStep.worldParties.first { it.id == depletedLord.id }
+        assertTrue(
+            "Respawned AI lord starts with small household retinue <= 10 (was ${recoveredLord.totalHealthy})",
+            recoveredLord.totalHealthy in 3..10
+        )
+
+        // 6. Realistic Bannerlord Taxation: Town tax + tariffs + village hearth dues, raided village drop, siege blockade, over-extension inefficiency
+        val empTown = state.settlements.first { it.type == SettlementType.TOWN && it.factionId == "fac_empire" }
+        val normalTax = EconomyEngine.calculateSettlementTaxBreakdown(state, empTown)
+        assertTrue(normalTax.propertyTax > 0)
+        assertTrue(normalTax.tradeTariffs > 0)
+        assertTrue(normalTax.villageDues > 0)
+        assertTrue(normalTax.grossBeforeUpkeep > normalTax.propertyTax)
+
+        // Siege zeroes out tax & tariffs while keeping garrison upkeep
+        val besiegedTown = empTown.copy(isUnderSiege = true)
+        val siegeTax = EconomyEngine.calculateSettlementTaxBreakdown(
+            state.copy(settlements = state.settlements.map { if (it.id == empTown.id) besiegedTown else it }),
+            besiegedTown
+        )
+        assertEquals(0, siegeTax.grossBeforeUpkeep)
+        assertTrue(siegeTax.netDailyIncome <= 0)
+
+        // Over-extension (>4 player fiefs) triggers tax inefficiency
+        val manyOwned = state.settlements.mapIndexed { idx, s ->
+            if (s.type == SettlementType.TOWN && idx < 45) s.copy(ownedByPlayer = true) else s
+        }
+        val firstOwned = manyOwned.first { it.ownedByPlayer }
+        val overExtendedTax = EconomyEngine.calculateSettlementTaxBreakdown(state.copy(settlements = manyOwned), firstOwned)
+        assertTrue(overExtendedTax.inefficiencyCutPct > 0)
+    }
+
+    @Test
+    fun bannerlordAiProgressionLongRangeArrowsAndNavRoutingWork() {
+        // 1. Fresh T1 AI recruits with 0 xpPool must NOT upgrade magically even with abundant gold
+        val freshRecruits = listOf(PartyTroopStack("emp_recruit", healthyCount = 12, xpPool = 0))
+        val (noPromoTroops, goldUnspent, promotedZeroXp) = CampaignEngine.promoteAiTroopsWithXp(
+            troops = freshRecruits,
+            gold = 5000,
+            culture = CultureId.EMPIRE,
+            maxPromotionsPerDay = 4
+        )
+        assertFalse(promotedZeroXp)
+        assertEquals(5000, goldUnspent)
+        assertEquals(12, noPromoTroops.first().healthyCount)
+
+        // Grant real XP -> upgrades strictly up to xpPool / xpToUpgrade and daily cap (4)
+        val starter = WorldCatalog.troops["emp_recruit"]!!
+        val xpGranted = CampaignEngine.grantTroopXpProportionally(freshRecruits, starter.xpToUpgrade * 6)
+        val (afterPromoTroops, goldAfterPromo, didPromote) = CampaignEngine.promoteAiTroopsWithXp(
+            troops = xpGranted,
+            gold = 5000,
+            culture = CultureId.EMPIRE,
+            maxPromotionsPerDay = 4
+        )
+        assertTrue(didPromote)
+        assertTrue(goldAfterPromo < 5000)
+        val promotedCount = afterPromoTroops.filter { it.troopId != "emp_recruit" }.sumOf { it.healthyCount }
+        assertEquals(4, promotedCount)
+
+        // 2. Long-range archer shots (~320f distance) cleanly land inside target ranks instead of overshooting z > 34
+        val base = WorldCatalog.createInitialCampaign(
+            saveId = "test_arrows",
+            campaignName = "Archery Chronicle",
+            heroName = "Fian",
+            culture = CultureId.BATTANIA,
+            background = HeroBackground.NOBLE_SQUIRE,
+            sigil = BannerSigil.STAG,
+            bannerColorHex = 0xFF2D6A4FL
+        ).copy(playerTroops = listOf(PartyTroopStack("bat_fiann", healthyCount = 12)))
+        val rangedBriefing = BattleBriefing(
+            battleType = BattleType.FIELD_BATTLE,
+            enemyName = "Enemy Infantry Line",
+            enemyPartyId = "test_inf_target",
+            settlementId = null,
+            enemyFactionId = "fac_empire",
+            enemyTroops = listOf(PartyTroopStack("emp_recruit", healthyCount = 16)),
+            enemyTotalPower = 150,
+            playerTotalPower = 250
+        )
+        var arrowBattle = BattleEngine.createBattle(base, rangedBriefing).let { b ->
+            b.copy(
+                isDeploymentPhase = false,
+                orders = mapOf(TroopFormation.ARCHERS to FormationOrder.HOLD_POSITION),
+                units = b.units.map { u ->
+                    if (u.isPlayerTeam && !u.isHero) u.copy(y = 700f) else u
+                }
+            )
+        }
+        val enemyInitialHpSum = arrowBattle.units.filter { !it.isPlayerTeam }.sumOf { it.hp.toDouble() }
+        repeat(180) {
+            if (!arrowBattle.isFinished) {
+                arrowBattle = BattleEngine.stepBattle(arrowBattle, 0.033f)
+            }
+        }
+        val enemyAfterHpSum = arrowBattle.units.filter { !it.isPlayerTeam }.sumOf { if (it.alive) it.hp.toDouble() else 0.0 }
+        assertTrue(
+            "Long-range archers must hit enemies cleanly ($enemyInitialHpSum -> $enemyAfterHpSum)",
+            enemyAfterHpSum < enemyInitialHpSum * 0.85
+        )
+
+        // 3. Cross-strait Floyd-Warshall road routing stays strictly on walkable land & bridges
+        val eastCross = CalradiaNavGraph.findLandRoute(2385f, 1295f, 2925f, 1445f) // Danustica -> Husn Fulq
+        assertTrue(eastCross.isNotEmpty())
+        assertTrue(eastCross.all { CalradiaNavGraph.isWalkableLand(it.x, it.y) })
+        val westCross = CalradiaNavGraph.findLandRoute(1075f, 1405f, 1145f, 1815f) // Ortysia -> Quyaz
+        assertTrue(westCross.isNotEmpty())
+        assertTrue(westCross.all { CalradiaNavGraph.isWalkableLand(it.x, it.y) })
+    }
+
+    @Test
+    fun companionCaptainSpacingEnemyReinforcementReservationAndHeirFallbackWork() {
+        val base = WorldCatalog.createInitialCampaign(
+            saveId = "test_bugfixes",
+            campaignName = "Vanguard Chronicle",
+            heroName = "Alaric",
+            culture = CultureId.EMPIRE,
+            background = HeroBackground.NOBLE_SQUIRE,
+            sigil = BannerSigil.CROWN,
+            bannerColorHex = 0xFF7B2CBFL
+        )
+
+        // 1. Companion captain spacing uses active spawned count rather than raw list index when earlier companions are dispatched
+        val companionIds = WorldCatalog.companions.take(3).map { it.id }
+        assertEquals(3, companionIds.size)
+        val stateWithDispatched = base.copy(
+            clan = base.clan.copy(companionIds = companionIds),
+            dispatchedCommanders = mapOf(
+                companionIds[0] to "Caravan Duty",
+                companionIds[1] to "Town Governor"
+            )
+        )
+        val briefing = BattleBriefing(
+            battleType = BattleType.FIELD_BATTLE,
+            enemyName = "Raiders",
+            enemyPartyId = "bandit_test",
+            settlementId = null,
+            enemyFactionId = null,
+            enemyTroops = listOf(PartyTroopStack("bandit_looter", 10)),
+            enemyTotalPower = 50,
+            playerTotalPower = 150
+        )
+        val captainBattle = BattleEngine.createBattle(stateWithDispatched, briefing)
+        val soloBattle = BattleEngine.createBattle(
+            base.copy(clan = base.clan.copy(companionIds = listOf(companionIds[2]))),
+            briefing
+        )
+        val thirdCaptain = captainBattle.units.firstOrNull { it.isPlayerTeam && it.isCompanion && !it.isHero }
+        val soloCaptain = soloBattle.units.firstOrNull { it.isPlayerTeam && it.isCompanion && !it.isHero }
+        assertNotNull("Third non-dispatched companion should spawn as captain", thirdCaptain)
+        assertNotNull(soloCaptain)
+        assertEquals(soloCaptain!!.x, thirdCaptain!!.x, 0.5f)
+        assertEquals(soloCaptain.y, thirdCaptain.y, 0.5f)
+
+        // 2. Enemy reinforcement slot reservation prevents endless victory delay when curEnemyAlive == 0 and both sides have reserves
+        val templateAlly = captainBattle.units.first { it.isPlayerTeam && !it.isHero }
+        val nearCapAllies = (1..198).map { idx ->
+            templateAlly.copy(
+                id = "ally_cap_$idx",
+                isHero = false,
+                isCompanion = false,
+                isCommanderLord = false,
+                x = 700f + (idx % 10) * 12f,
+                y = 350f + (idx / 10) * 6f,
+                alive = true,
+                hp = 100f
+            )
+        }
+        val waitingReserveBattle = captainBattle.copy(
+            isDeploymentPhase = false,
+            units = nearCapAllies,
+            playerReserveQueue = listOf("emp_recruit", "emp_recruit", "emp_recruit"),
+            enemyReserveQueue = listOf("bandit_looter", "bandit_looter"),
+            reinforcementWaveTimer = 0f
+        )
+        val afterWave = BattleEngine.stepBattle(waitingReserveBattle, 0.033f)
+        assertTrue(
+            "Enemy reserves must still receive a slot when curEnemyAlive == 0 and openSlots > 0",
+            afterWave.units.any { !it.isPlayerTeam && it.alive }
+        )
+
+        // 3. Cadet fallback in continueCampaignAsHeir succeeds cleanly with no spouse/children
+        val heirOutcome = LegacyAndPoliticsEngine.continueCampaignAsHeir(
+            base.copy(clan = base.clan.copy(spouse = null, children = emptyList())),
+            heirId = null
+        )
+        assertTrue(heirOutcome.success)
+        assertTrue(heirOutcome.state.hero.alive)
+        assertEquals("Alden II", heirOutcome.state.hero.name)
     }
 }

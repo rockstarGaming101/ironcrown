@@ -7,6 +7,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -26,10 +27,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.audio.SoundManager
 import com.example.engine.BannerlordProgressionEngine
 import com.example.model.*
@@ -121,6 +125,19 @@ private fun BartenderMinigameBody(
     val charmBonus = 1f + BannerlordProgressionEngine.skillLevel(campaign.hero, BannerSkill.CHARM) * 0.004f
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Box(modifier = Modifier.fillMaxWidth().height(112.dp).clip(RoundedCornerShape(10.dp))) {
+            Image(
+                painter = painterResource(R.drawable.img_tavern_overhaul),
+                contentDescription = "A crowded medieval tavern where the player works as a bartender",
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop
+            )
+            Box(modifier = Modifier.fillMaxSize().background(ObsidianNight.copy(alpha = 0.42f)))
+            Column(modifier = Modifier.align(Alignment.BottomStart).padding(12.dp)) {
+                Text("THE TAVERN SHIFT", color = PaleGold, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("Serve patrons, earn tips, build your reputation.", color = WarmParchment, style = MaterialTheme.typography.bodySmall)
+            }
+        }
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("Time: ${timeLeft}s", style = MaterialTheme.typography.labelLarge, color = if (timeLeft <= 4) CrimsonBanner else AmberTorch)
             Text("Served: $servedCount  •  Tips: ${earnedTips}g", style = MaterialTheme.typography.labelLarge, color = ForestEmerald)

@@ -1,0 +1,27 @@
+IRON CROWN — SKELETAL GLB RUNTIME
+
+Implemented in this source revision:
+- GlbSkeletalRuntime loads GLB 2.0 skin data (JOINTS_0, WEIGHTS_0, inverse bind matrices).
+- Reads LINEAR and STEP animation channels for translation, rotation and scale.
+- Samples quaternion rotation tracks with spherical interpolation.
+- CPU-skins character and horse vertices with up to four normalized influences.
+- Updates the existing GLES vertex buffer in place; no per-frame GPU mesh allocation.
+- Battle3DRenderer lazily loads culture/role-specific tier-6 troop models and a warhorse.
+- Troops are instanced by culture/role so the renderer uses one draw call per active model type, not one draw call per soldier.
+- Uses idle while deployment/paused and walk/gallop while the battle is active.
+- Preserves the old articulated renderer as a fallback for failed model loads and dead-unit collapse.
+- Only active model types are CPU-skinned each frame; scratch arrays are reused to reduce garbage collection.
+
+Role mapping:
+- mounted + ranged: horse_archer
+- mounted: cavalry
+- crossbow: crossbowman
+- ranged: archer
+- anti-cavalry: spearman
+- otherwise: heavy_infantry
+
+Current limitations:
+- The shared culture/role mesh uses one animation phase per type; individual soldiers do not yet have randomized animation offsets or per-unit attack/death clip selection.
+- Material texture images in GLB are not yet bound through the PBR texture-array bank; GLB base-color factors and the existing material layer are used.
+- Mounted rider/horse alignment and all culture/role combinations still require on-device visual tuning.
+- Full UI replacement and comprehensive gameplay-logic audit are not complete in this revision.

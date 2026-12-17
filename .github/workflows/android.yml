@@ -3,30 +3,50 @@ name: Build Iron Crown APK
 on:
   workflow_dispatch:
   push:
-    branches: [ main, master ]
+    branches: [ main ]
+
+permissions:
+  contents: read
+  actions: write
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
-      - name: Check out source
+      - name: Checkout source
         uses: actions/checkout@v4
-      - name: Set up Java
+
+      - name: Set up Java 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
+          cache: gradle
+
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+
       - name: Install Android SDK packages
-        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+        run: |
+          sdkmanager --install "platform-tools" "platforms;android-36" "platforms;android-36.1" "build-tools;36.0.0"
+
+      - name: Validate animated GLB asset library
+        run: python3 tools/validate_glb_assets.py
+
       - name: Make Gradle wrapper executable
         run: chmod +x ./gradlew
+
+      - name: Run unit tests
+        run: ./gradlew --no-daemon testDebugUnitTest
+
       - name: Build debug APK
         run: ./gradlew --no-daemon :app:assembleDebug
-      - name: Upload APK
+
+      - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: ironcrown-debug-apk
+          name: iron-crown-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+          retention-days: 14

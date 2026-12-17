@@ -1,0 +1,18 @@
+GLB RUNTIME IMPLEMENTATION — STATIC ENVIRONMENT PATH
+====================================================
+
+CampaignMap3DRenderer loads tavern.glb, stone_keep.glb and
+village_longhouse.glb on the GL render thread. The three settlement instance
+batches now draw these models in place of the previous procedural town/castle/
+village silhouettes. If loading fails, the old procedural mesh is used.
+
+Battle3DRenderer loads stone_wall_section.glb, watchtower.glb,
+stone_gatehouse.glb, siege_tower.glb and battering_ram.glb. Existing instanced
+batches now draw those authored models. The breached gate still uses the old
+procedural damaged-gate mesh to preserve the breach visual state.
+
+The importer flattens static glTF nodes using column-major TRS/matrix transforms.
+It generates normals for primitives that omit NORMAL. It still does not apply
+JOINTS_0/WEIGHTS_0, inverse bind matrices, animation channels, morph targets,
+or texture image sampling. Character and horse models remain on the old
+procedural articulated renderer until a complete skeletal pipeline is added.

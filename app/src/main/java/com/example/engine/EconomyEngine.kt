@@ -90,6 +90,9 @@ object EconomyEngine {
         }
 
         return settlements.map { s ->
+            // Deterministic daily settlement rolls keep saves reproducible and prevent UI refreshes
+            // or background scheduling from changing campaign outcomes.
+            val settlementRng = Random((day.toLong() * 1_000_003L xor s.id.hashCode().toLong()).toInt())
             val updatedMarket = s.market.toMutableMap()
             val incomingFromVillages = deliveriesByTown[s.id].orEmpty()
             val workshopDemandByGood = mutableMapOf<TradeGoodId, Int>()
@@ -150,7 +153,7 @@ object EconomyEngine {
             val recruitPool = s.recruitPool.toMutableMap()
             val recruitId = WorldCatalog.starterRecruitFor(s.culture)
             val currentRecruits = recruitPool[recruitId] ?: 0
-            if (currentRecruits < 14 && Random.nextFloat() < 0.65f) {
+            if (currentRecruits < 14 && settlementRng.nextFloat() < 0.65f) {
                 recruitPool[recruitId] = currentRecruits + 1
             }
             val castleIds = settlements.filter { it.type == SettlementType.CASTLE }.mapTo(mutableSetOf()) { it.id }
@@ -160,7 +163,7 @@ object EconomyEngine {
             if (canSpawnNobles && s.raidedUntilDay <= day && !s.isUnderSiege) {
                 val nobleId = WorldCatalog.nobleRecruitFor(s.culture)
                 val curNoble = recruitPool[nobleId] ?: 0
-                if (curNoble < 5 && Random.nextFloat() < 0.35f) {
+                if (curNoble < 5 && settlementRng.nextFloat() < 0.35f) {
                     recruitPool[nobleId] = curNoble + 1
                 }
             }
@@ -170,9 +173,19 @@ object EconomyEngine {
                 s.isUnderSiege -> -40
                 s.raidedUntilDay > day -> -25
                 disruptedCount > 0 -> -8 * disruptedCount
-                else -> Random.nextInt(-6, 18)
+                else -> settlementRng.nextInt(-6, 18)
             }
             val nextProsperity = (s.prosperity + prosperityShift).coerceIn(500, 9500)
+            val garrisonStrength = s.garrison.sumOf { it.healthyCount } + s.militia
+            val securityDelta = when {
+                s.isUnderSiege -> -4
+                s.raidedUntilDay > day -> -3
+                disruptedCount > 0 -> -disruptedCount
+                garrisonStrength >= 60 && s.security < 88 -> 1
+                garrisonStrength < 20 && s.type != SettlementType.VILLAGE && s.security > 45 -> -1
+                else -> 0
+            }
+            val nextSecurity = (s.security + securityDelta).coerceIn(15, 100)
             val supplyNote = when {
                 s.isUnderSiege -> "Under Siege — village supply lines severed!"
                 disruptedCount > 0 -> "$disruptedCount bound village(s) raided — local prices surging"
@@ -186,6 +199,7 @@ object EconomyEngine {
             recalculateMarketPrices(
                 s.copy(
                     prosperity = nextProsperity,
+                    security = nextSecurity,
                     market = updatedMarket,
                     recruitPool = recruitPool,
                     lastSupplyNote = supplyNote
@@ -393,5 +407,136 @@ object EconomyEngine {
                 )
             }
             .sortedByDescending { it.sellPrice }
+    }
+
+    data class SettlementTaxBreakdown(
+        val settlementId: String,
+        val settlementName: String,
+        val settlementType: SettlementType,
+        val propertyTax: Int,
+        val tradeTariffs: Int,
+        val villageDues: Int,
+        val loyaltyMultiplier: Float,
+        val securityMultiplier: Float,
+        val taxRateMultiplier: Float,
+        val policyAndStewardMultiplier: Float,
+        val inefficiencyCutPct: Int,
+        val grossBeforeUpkeep: Int,
+        val garrisonUpkeep: Int,
+        val netDailyIncome: Int,
+        val boundVillageCount: Int,
+        val raidedVillageCount: Int,
+        val isUnderSiege: Boolean
+    )
+
+    /**
+     * Realistic Bannerlord Taxation Engine:
+     * Combines Town Prosperity Tax, Market Trade Tariffs, Bound Village Hearth Dues (0 if raided),
+     * Loyalty & Security modifiers, Tax Levy rate, Guild Charter policy, Steward/Governor bonus,
+     * Over-Extension Tax Inefficiency (>4 major fiefs), Siege blockade zeroing, and Garrison Upkeep.
+     */
+    fun calculateSettlementTaxBreakdown(
+        state: CampaignState,
+        settlement: Settlement
+    ): SettlementTaxBreakdown {
+        val ownerFac = state.factions.firstOrNull { it.id == settlement.factionId }
+        val boundVillages = if (settlement.type != SettlementType.VILLAGE) {
+            state.settlements.filter { it.type == SettlementType.VILLAGE && it.boundTownId == settlement.id }
+        } else emptyList()
+        val raidedVillages = boundVillages.count { it.raidedUntilDay > state.day || it.isUnderSiege }
+        val healthyVillages = boundVillages.filter { it.raidedUntilDay <= state.day && !it.isUnderSiege }
+        val isRaidedVillage = settlement.type == SettlementType.VILLAGE && settlement.raidedUntilDay > state.day
+        val blockaded = settlement.isUnderSiege || isRaidedVillage
+
+        val propertyTax = when {
+            blockaded -> 0
+            settlement.type == SettlementType.TOWN -> 120 + (settlement.prosperity * 0.082f).roundToInt()
+            settlement.type == SettlementType.CASTLE -> 65 + (settlement.prosperity * 0.052f).roundToInt()
+            else -> 32 + (settlement.prosperity / 45)
+        }
+        val marketSupplySum = settlement.market.values.sumOf { it.dailySupply }
+        val tradeTariffs = when {
+            blockaded -> 0
+            settlement.type == SettlementType.TOWN -> 28 + marketSupplySum * 4 + settlement.workshops.size * 18
+            else -> 0
+        }
+        val villageDues = when {
+            blockaded -> 0
+            settlement.type == SettlementType.TOWN -> healthyVillages.sumOf { 24 + (it.prosperity / 48) }
+            settlement.type == SettlementType.CASTLE -> healthyVillages.sumOf { 20 + (it.prosperity / 52) }
+            else -> 0
+        }
+
+        val loyaltyMult = when {
+            settlement.loyalty < 25 -> 0.15f
+            settlement.loyalty < 50 -> 0.55f
+            settlement.loyalty < 75 -> 0.90f
+            else -> 1.12f
+        }
+        val securityMult = (0.65f + settlement.security * 0.0045f).coerceIn(0.65f, 1.15f)
+        val taxPct = ownerFac?.taxRatePct ?: 15
+        val taxRateMult = (taxPct / 15f).coerceIn(0.45f, 2.0f)
+
+        val guildBonus = if (ownerFac != null && KingdomPolicy.GUILD_CHARTER in ownerFac.activePolicies) 0.20f else 0f
+        val stewardBonus = if (settlement.ownedByPlayer) {
+            val qm = BannerlordProgressionEngine.clanRoleBonusRating(state, ClanRole.QUARTERMASTER)
+            val eff = maxOf(state.hero.steward, qm / 14)
+            (eff * 0.02f).coerceAtMost(0.30f)
+        } else {
+            val lordNoble = state.nobles.firstOrNull {
+                it.alive && it.factionId == settlement.factionId && it.name.equals(settlement.ownerName, ignoreCase = true)
+            }
+            ((lordNoble?.charisma ?: 4) * 0.015f).coerceAtMost(0.22f)
+        }
+        val policyAndStewardMult = 1f + guildBonus + stewardBonus
+
+        val ownerMajorFiefCount = if (settlement.ownedByPlayer) {
+            state.settlements.count { it.ownedByPlayer && it.type != SettlementType.VILLAGE }
+        } else {
+            state.settlements.count {
+                !it.ownedByPlayer &&
+                    it.type != SettlementType.VILLAGE &&
+                    it.factionId == settlement.factionId &&
+                    it.ownerName.equals(settlement.ownerName, ignoreCase = true)
+            }
+        }
+        val inefficiencyCutPct = if (ownerMajorFiefCount > 4) {
+            ((ownerMajorFiefCount - 4) * 8).coerceAtMost(45)
+        } else 0
+
+        val grossBeforeUpkeep = if (blockaded) {
+            0
+        } else {
+            ((propertyTax + tradeTariffs + villageDues) *
+                loyaltyMult *
+                securityMult *
+                taxRateMult *
+                policyAndStewardMult *
+                (1f - inefficiencyCutPct / 100f)).roundToInt()
+        }
+
+        val garrisonUpkeep = settlement.garrison.sumOf { st ->
+            (WorldCatalog.troops[st.troopId]?.wage ?: 2) * (st.healthyCount + st.woundedCount / 2)
+        } / 2
+
+        return SettlementTaxBreakdown(
+            settlementId = settlement.id,
+            settlementName = settlement.name,
+            settlementType = settlement.type,
+            propertyTax = propertyTax,
+            tradeTariffs = tradeTariffs,
+            villageDues = villageDues,
+            loyaltyMultiplier = loyaltyMult,
+            securityMultiplier = securityMult,
+            taxRateMultiplier = taxRateMult,
+            policyAndStewardMultiplier = policyAndStewardMult,
+            inefficiencyCutPct = inefficiencyCutPct,
+            grossBeforeUpkeep = grossBeforeUpkeep,
+            garrisonUpkeep = garrisonUpkeep,
+            netDailyIncome = grossBeforeUpkeep - garrisonUpkeep,
+            boundVillageCount = boundVillages.size,
+            raidedVillageCount = raidedVillages,
+            isUnderSiege = settlement.isUnderSiege
+        )
     }
 }

@@ -1,0 +1,53 @@
+HYDROGEN IMPLEMENTATION BRIEF — IRON CROWN MOBILE
+
+GOAL
+Rebuild Iron Crown as a mobile-first medieval sandbox RPG/strategy game with the depth
+and player fantasy of a large-scale medieval campaign. Preserve the existing game's
+systems and content; do not replace it with a simplified new concept. Do not merely copy
+GLB files into the APK and call them integrated.
+
+SOURCE OF TRUTH
+The Kotlin source under app/src/main/java is the authoritative game implementation.
+Read every engine, model, ViewModel, screen, repository and renderer before changing it.
+Existing systems include campaign/world simulation, parties, settlements, six cultures,
+character creation/progression, battles, formations/orders, diplomacy, kingdoms,
+clans, companions, family/legacy, economy/trade/workshops, smithing, quests/story,
+prisoners/ransom, tournaments and persistence. Verify each flow in code and classify it
+implemented / partial / broken / unverified before refactoring.
+
+VISUAL REQUIREMENT
+Every visible screen must use one consistent original medieval art direction: title,
+character creation, campaign map, HUD, inventory, skills/perks, party, clan, kingdom,
+diplomacy, trade, smithing, quests, encyclopedia, dialogue, settlement, tournament,
+siege and real-time battle. Replace all legacy image resources, icons, portraits,
+backgrounds, terrain, structures, troops, horses, equipment and VFX. Create missing
+assets in the same art direction. Never use a screenshot of a UI as a runtime background.
+
+3D RUNTIME REQUIREMENT
+Build a real GLB 2.0 runtime importer and skeletal animation pipeline; use actual packaged
+assets in gameplay. Support GLB JSON/BIN chunks, glTF accessors and bufferViews, indices,
+vertex attributes, PBR base color/metallic/roughness textures, node transforms, skins,
+JOINTS_0/WEIGHTS_0, inverseBindMatrices, animation channels and interpolation. Use
+GPU skinning and instancing where possible, texture atlases/material batching, LODs,
+frustum culling, bounded caches, compressed textures and graceful fallback.
+Do not regress the existing OpenGL ES renderer's lifecycle/context-loss handling.
+
+MOBILE TARGET
+Minimum API 24; target recent Android; Kotlin/Compose and OpenGL ES 3.0. Prioritize
+stable 30/60 FPS modes, configurable quality, dynamic resolution, memory budgets,
+asset streaming, fast startup, pause/resume correctness and low-end device fallbacks.
+Avoid loading the entire world into GPU memory at once.
+
+GAMEPLAY REQUIREMENT
+Preserve the old game's systems but repair their interactions. Add tests for campaign
+clock, movement, food/wages/morale, recruitment/upgrades, battle outcomes and casualties,
+quest state transitions, diplomacy/war/peace, fief votes, clan/family aging and succession,
+trade/production/taxes, saves/loads and story chapter gating. Prevent duplicate ticks,
+negative inventory, orphaned parties, invalid heirs, broken quest states and save migration
+crashes. All player actions must have visible consequences and feedback.
+
+DELIVERY
+Return one complete project ZIP, not split archives. Include source, assets, build workflow,
+asset manifest, test report, and a clear list of anything not implemented. Run unit tests
+and a debug APK build; do not claim success unless logs prove it. Do not alter applicationId
+or AI Studio signing configuration without a compelling reason.

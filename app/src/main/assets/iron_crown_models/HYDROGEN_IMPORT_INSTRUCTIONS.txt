@@ -1,0 +1,259 @@
+IRON CROWN — HYDROGEN ASSET INTEGRATION GUIDE
+=============================================
+
+READ THIS FILE FIRST
+--------------------
+This archive is the consolidated Iron Crown asset library. It is one package,
+not a set of split archives. Keep the folder structure intact when importing.
+
+PROJECT INTENT
+--------------
+Build Iron Crown as an original, realistic-medieval, 3D campaign/war game.
+Use these assets as the visual foundation and integrate them into the existing
+Kotlin game project/custom engine. Do not replace working game systems merely
+to import the art. Preserve the project's current architecture and adapt the
+asset loading layer to it.
+
+IMPORTANT CONTENT / RIGHTS NOTE
+-------------------------------
+These are original, Bannerlord-inspired medieval assets and naming conventions.
+They are NOT extracted from Mount & Blade II: Bannerlord, and this package does
+not contain proprietary Bannerlord models, textures, maps, animations, or code.
+Use original Iron Crown world names, troop names, settlement names, heraldry,
+and visual identity. Do not claim these files are official Bannerlord assets.
+
+WHAT IS IN THIS PACKAGE
+----------------------
+* GLB 2.0 3D meshes for culture-specific troop archetypes, horses, weapons,
+  armor, buildings, siege structures, and environment props.
+* PNG starter material maps (albedo/base color, normal, roughness, metallic).
+* A machine-readable asset manifest at:
+    catalog/asset_manifest.json
+* This integration guide.
+
+Troop archetype coverage:
+* Cultures: Vlandia-inspired, Sturgia-inspired, Aserai-inspired,
+  Battania-inspired, Khuzait-inspired, Northern Empire-inspired,
+  Southern Empire-inspired, Western Empire-inspired.
+* Roles: light infantry, spearman, archer, crossbowman, cavalry,
+  horse archer, scout.
+* Tiers: 2, 4, 6.
+* Treat these as visual archetypes and loadout silhouettes, not as a complete
+  final troop tree or unique hand-authored model for every troop in the game.
+
+TECHNICAL CONVENTIONS
+---------------------
+* Model format: glTF Binary (.glb), version 2.0.
+* Texture format: PNG.
+* Units: meters.
+* Up axis: +Y.
+* Forward direction convention: +Z.
+* Keep model scale consistent. Do not randomly rescale individual units.
+* Preserve source file names as stable asset IDs unless the engine requires
+  generated IDs; if so, maintain a mapping table.
+* Resolve texture references relative to the model or package root as required
+  by the GLB importer. GLB files may contain embedded material data.
+
+RECOMMENDED IMPORT ORDER
+------------------------
+1. Read catalog/asset_manifest.json.
+2. Import and validate environment props and buildings first.
+3. Import equipment and horses.
+4. Import troop meshes and map them to the game's troop definitions.
+5. Create an engine-side asset registry keyed by the relative path / filename.
+6. Load models asynchronously or in a background asset-loading stage. Cache
+   loaded meshes/materials; do not reload a GLB for every unit instance.
+7. Add instancing/batching for repeated battlefield troops, trees, props,
+   walls, and buildings where the engine supports it.
+8. Add collision proxies separately. Do not use detailed render meshes as
+   high-cost physics colliders for every object.
+9. Set sensible camera clipping, lighting, shadows, and PBR material settings.
+10. Test on the target Android device and reduce quality settings if needed.
+
+HOW TO USE THE ASSETS IN THE GAME
+---------------------------------
+CHARACTERS / TROOPS
+* Use the filename pattern:
+    <culture>_<role>_tier<tier>.glb
+* Use the manifest as the authoritative file-to-archetype mapping.
+* Assign each archetype to the appropriate troop definition and culture.
+* Character GLBs now contain a shared 20-joint humanoid glTF skin, JOINTS_0 /
+  WEIGHTS_0 attributes, inverse bind matrices, and embedded skeletal clips.
+* Humanoid clips include idle, walk, run, attack, block, hit, death, bow,
+  crossbow, spear_thrust, mount, and dismount. Clips are base motion passes and
+  need in-engine timing, foot-contact, weapon-contact, and state-machine tuning.
+* Skinning currently uses one rigid joint influence per modular mesh part.
+  This is valid glTF skinning and enables part articulation, but it is not
+  smooth multi-bone deformation. For close-up hero characters, refine weight
+  painting around shoulders, elbows, hips, and knees before final release.
+* Validate all skeletons and animation clips in the target renderer. Keep
+  static fallback rendering if the engine's GLB loader does not support skins.
+* Do not fake animation by deforming the static mesh in ways that break armor
+  or weapon geometry.
+
+HORSES
+* Horse GLBs now contain a shared 16-joint equine glTF skin and idle, walk,
+  trot, and gallop skeletal clips. The source horse meshes are lengthwise along
+  local +X; rotate the horse root if the engine requires +Z forward.
+* Horse skinning is currently rigid per modular mesh part. Refine weights at
+  shoulder, hock, knee, and neck transitions for high-quality close-ups.
+* Mount/rider attachment points, saddle placement, foot contact, and rider
+  alignment must be checked in-engine.
+
+EQUIPMENT
+* Treat swords, axes, spears, bows, shields, and armor meshes as visual
+  equipment assets. Check scale and grip alignment before attaching them.
+* Create attachment sockets/anchors in the engine or in a later rigged model
+  pass. Do not assume every mesh already has a named socket.
+
+BUILDINGS / SIEGE / ENVIRONMENT
+* Use the building pieces as modular visual building blocks for settlements,
+  castles, villages, camps, and battlefields.
+* Assemble wall sections, gatehouses, towers, palisades, docks, workshops,
+  houses, stables, granaries, wells, and siege structures into larger scenes.
+* Create collision volumes, navmesh/navigation regions, doors, gates,
+  destructible states, and interaction triggers in the engine.
+* A GLB mesh does not automatically provide game logic, collision, pathfinding,
+  doors, destruction, or LODs.
+
+CAMPAIGN MAP AND SETTLEMENTS
+----------------------------
+This package is a 3D art asset library, not a completed campaign map or a
+complete settlement database. Use the buildings/environment props here to
+construct original settlements and scenes. Implement the campaign map,
+settlement coordinates, faction ownership, village-to-town links, roads,
+trade routes, and travel simulation in the game data/system layer. Use original
+Iron Crown names and geography. Do not label any generated map as the official
+Bannerlord map or reproduce proprietary map art.
+
+MATERIALS / TEXTURES
+--------------------
+* PNG maps are starter material maps. Check the manifest and inspect each
+  material before assigning it.
+* Do not assume every mesh has a complete, hand-authored UV unwrap or that all
+  maps are uniquely tailored to every surface.
+* Verify UVs, texture orientation, color space, normal-map convention, and
+  roughness/metallic channel interpretation in the target renderer.
+* If a model imports without textures, preserve its geometry and apply a
+  suitable engine-side PBR material rather than dropping the asset.
+* Improve/replace starter maps as part of the art polish pass.
+
+ANDROID PERFORMANCE
+-------------------
+* Prefer GLB loading with caching and GPU instancing for repeated units.
+* Use low-cost collision proxies and simplified distant representations.
+* Add LOD0/LOD1/LOD2 meshes before large battles; this package does not claim
+  to include completed LOD sets.
+* Limit real-time shadow casters and expensive transparent materials.
+* Use texture atlases or shared materials where practical.
+* Pool battlefield units and avoid per-frame object allocations.
+* Profile on a real Android device; target a stable frame rate before raising
+  unit counts or shadow quality.
+* Add a scalable graphics menu: Low / Medium / High.
+
+REQUIRED NEXT ART / TECHNICAL PASSES
+------------------------------------
+Before calling the art fully production-ready, complete these tasks:
+[ ] Validate every GLB in the actual game renderer.
+[ ] Review scale, pivot/origin, normals, and material appearance.
+[ ] Create proper UV unwraps and per-surface PBR texture assignments.
+[x] Add shared humanoid skeletons, glTF skin attributes, and base action clips.
+[x] Add shared equine skeletons and idle/walk/trot/gallop clips.
+[ ] Refine rigid per-part weights into smooth multi-bone skinning for hero models.
+[ ] Polish animation timing, foot/weapon contacts, shield-specific blocks,
+    mounted combat, and final state-machine transitions.
+[ ] Add equipment sockets and verify attachment alignment.
+[ ] Add LODs and collision meshes.
+[ ] Add navmesh/collision/gameplay metadata for settlement pieces.
+[ ] Build original campaign map data, settlement registry, faction ownership,
+    roads, and village/town/castle relationships.
+[ ] Run Android memory, loading-time, and battlefield performance tests.
+
+INSTRUCTIONS FOR THE HYDROGEN BUILD AGENT
+-----------------------------------------
+Use this archive as the source art library. First inspect the project and
+identify its current rendering/asset pipeline. Then:
+1. Preserve the existing Kotlin project and its working systems.
+2. Add an asset registry that reads the manifest and resolves relative paths.
+3. Integrate the GLB models using the engine's supported glTF 2.0 loader.
+4. Place buildings/props in settlement scenes and use troop archetypes for
+   unit selection/preview and temporary static battlefield representations.
+5. Keep the code modular: asset loading, rendering, campaign simulation,
+   troop definitions, and battle logic should remain separate.
+6. If the engine cannot render GLB directly, explain the exact limitation and
+   convert the assets to a supported format without changing their geometry.
+7. Do not claim that static models are animated or that unimplemented systems
+   are complete.
+8. Produce a buildable Android app, report any unsupported asset types, and
+   list the remaining art tasks honestly.
+
+DELIVERABLE EXPECTATIONS
+-----------------------
+Return:
+* The integrated Android project.
+* A report listing imported assets and any import failures.
+* A list of assets currently visible in-game.
+* A list of remaining work (especially rigging, skinning, animations, UVs,
+  LODs, collisions, and campaign map data).
+* A successful debug APK build, if the project environment supports it.
+
+The manifest is the authoritative inventory. When in doubt, inspect the GLB
+and PNG files directly and report limitations rather than silently omitting
+assets.
+
+
+RIGGING AND ANIMATION ADDENDUM
+------------------------------
+The archive now includes:
+* 176 humanoid troop GLBs with the shared 20-joint rig and 12 named clips.
+* 5 horse GLBs with the shared 16-joint rig and 4 named clips.
+* Rig definitions in rigs/humanoid_rig_definition.json and
+  rigs/equine_rig_definition.json.
+* Standard glTF skin data: JOINTS_0, WEIGHTS_0, inverseBindMatrices, joint
+  hierarchy, and animation samplers/channels.
+
+These are usable skeletal animation foundations, not final motion-capture
+quality animation. The current per-part skinning is rigid (one joint influence
+per vertex) because the source meshes are built as separate modular parts.
+Hydrogen should import and test the clips, then refine skin weights and
+animation curves where smooth deformation or polished combat contact is needed.
+
+
+FINAL SKINNING / ANIMATION POLISH PASS
+--------------------------------------
+This revision replaces rigid single-joint vertex assignments with up to four
+distance-weighted joint influences per vertex. JOINTS_0 and WEIGHTS_0 are
+normalized and stored as standard glTF skin attributes. This is a smoother
+automatic skin-weight pass over the existing modular meshes. It is not a
+manual artist weight-paint pass: inspect shoulders, elbows, hips, knees,
+horse shoulders/hocks, armor edges, and weapon attachments for deformation
+artifacts and correct them where necessary.
+
+Additional humanoid action clips:
+* sword_slash
+* overhead_strike
+* shield_bash
+* kneel
+* recoil
+
+Additional equine action clips:
+* canter
+* rear
+* turn_left
+* turn_right
+
+The clips use five authored key poses with linear quaternion interpolation.
+They are reusable base animations; adjust timing, root motion, foot contacts,
+weapon impact frames, shield collision timing, and mounted rider synchronization
+inside the game animation controller. A final game-ready release should be
+tested in the actual renderer and on target Android hardware.
+
+
+WEIGHT NORMALIZATION VALIDATION
+-------------------------------
+All stored skin weight vectors have been normalized so the four weights for
+each vertex sum to 1.0. Vertices with no surviving falloff influence use a
+single full-weight joint influence as a safe fallback. This ensures no
+unweighted vertices are left in the skin attributes. Still inspect the
+deformation visually in the target renderer; normalized weights alone do not
+guarantee anatomically correct deformation.

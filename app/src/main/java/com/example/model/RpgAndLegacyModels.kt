@@ -67,6 +67,14 @@ enum class ClanRole(val label: String, val skill: BannerSkill, val summary: Stri
     ENGINEER("Engineer", BannerSkill.ENGINEERING, "Governs Siege Speed & Wall Assault")
 }
 
+enum class NoblePersonality(val label: String, val summary: String) {
+    UPSTANDING("Upstanding", "Values honor, chivalry, and lawful oaths; despises unprovoked wars."),
+    MARTIAL("Martial", "Respects battlefield courage, fame, and decisive commanders."),
+    CALCULATING("Calculating", "Weighs power, silver, and security before pledging loyalty."),
+    CUNNING("Cunning", "Pragmatic schemer who respects strength and timely leverage."),
+    CRUEL("Ruthless", "Yields mainly to dread and overwhelming steel; quick to raid.")
+}
+
 @JsonClass(generateAdapter = true)
 data class NoblePerson(
     val id: String,
@@ -94,7 +102,15 @@ data class NoblePerson(
     val deathReason: String? = null,
     val spouseDisplayName: String? = null,
     val cruelTrait: Int = 0, // -2 merciful .. +2 cruel
-    val honorTrait: Int = 0  // -2 devious .. +2 honorable
+    val honorTrait: Int = 0,  // -2 devious .. +2 honorable
+    val personality: NoblePersonality = NoblePersonality.CALCULATING,
+    val personalStory: String = "",
+    val ambitionNote: String = "",
+    val treasuryGold: Int = 2200,
+    val lastSeenSettlementId: String? = null,
+    val lastSeenDay: Int = 1,
+    val restingSettlementId: String? = null,
+    val restingUntilDay: Int = 0
 )
 
 @JsonClass(generateAdapter = true)
@@ -135,7 +151,11 @@ data class FiefCandidate(
     val isPlayer: Boolean,
     val existingFiefCount: Int = 0,
     val meritScore: Int,
-    val baseVotes: Int
+    val baseVotes: Int,
+    val wasCaptor: Boolean = false,
+    val performanceScore: Int = 0,
+    val performanceNote: String = "",
+    val isCrownKeep: Boolean = false
 )
 
 @JsonClass(generateAdapter = true)
@@ -145,7 +165,10 @@ data class FiefDistributionVote(
     val factionId: String,
     val factionName: String = "",
     val candidates: List<FiefCandidate>,
-    val playerMeritScore: Int = 0
+    val playerMeritScore: Int = 0,
+    val canKeepInCrown: Boolean = false,
+    val rulerName: String = "",
+    val capturedByName: String = ""
 )
 
 @JsonClass(generateAdapter = true)
@@ -301,6 +324,29 @@ data class RoyalElectionState(
     val deceasedRulerName: String,
     val candidates: List<RoyalElectionCandidate>,
     val playerBonusVotes: Int = 0
+)
+
+@JsonClass(generateAdapter = true)
+data class MarshalElectionCandidate(
+    val candidateId: String,
+    val name: String,
+    val clanName: String,
+    val isPlayer: Boolean,
+    val prowess: Int = 3,
+    val leadership: Int = 3,
+    val tactics: Int = 3,
+    val meritScore: Int = 0,
+    val baseSupportVotes: Int = 1,
+    val summary: String = ""
+)
+
+@JsonClass(generateAdapter = true)
+data class MarshalElectionState(
+    val factionId: String,
+    val factionName: String,
+    val reason: String,
+    val nextElectionDay: Int,
+    val candidates: List<MarshalElectionCandidate>
 )
 
 enum class ProfessionKind(val title: String, val subtitle: String) {

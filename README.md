@@ -1,22 +1,34 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
-</div>
+# Iron Crown — Android source project
 
-# Run and deploy your AI Studio app
+This is the complete Android Studio/Gradle project. Upload the extracted contents
+(including `.github/`) to the root of the `main` branch of the Iron Crown repository.
 
-This contains everything you need to run your app locally.
+## Build APK on GitHub
 
-View your app in AI Studio: https://ai.studio/apps/60262717-d37b-4175-b51d-8d3e5c56e915
+1. Extract this archive.
+2. Replace the repository contents with the extracted project contents.
+3. Commit and push to `main`.
+4. Open GitHub → Actions → **Build Iron Crown APK**.
+5. Open the successful run and download the `iron-crown-debug-apk` artifact.
 
-## Run Locally
+The workflow runs `testDebugUnitTest` before `:app:assembleDebug`.
 
-**Prerequisites:**  [Android Studio](https://developer.android.com/studio)
+See `OVERHAUL_CHANGELOG_2026-12-17.txt` for the exact scope and the remaining work.
 
+## Latest overhaul increment
 
-1. Open Android Studio
-2. Select **Open** and choose the directory containing this project
-3. Allow Android Studio to fix any incompatibilities as it imports the project.
-4. Create a file named `.env` in the project directory and set `GEMINI_API_KEY` in that file to your Gemini API key (see `.env.example` for an example)
-5. Remove this line from the app's `build.gradle.kts` file: `signingConfig = signingConfigs.getByName("debugConfig")`
-6. Run the app on an emulator or physical device
-7. If you have already published your app in AI Studio, please [request upload key reset](https://support.google.com/googleplay/android-developer/answer/9842756#zippy=%2Crequest-an-upload-key-reset) in Google Play Console.
+See `OVERHAUL_PROGRESS_REPORT.txt` for the exact implementation status and
+remaining work. This increment connects authored GLB settlement and siege
+structures to the live OpenGL renderers, improves static GLB node transforms
+and generated normals, refreshes campaign/siege/tavern artwork, and makes daily
+settlement economy rolls deterministic.
+
+To use this source replacement, extract the ZIP and upload its contents to the
+root of your GitHub repository, including `.github/workflows/android.yml`. Push
+to `main`; download `iron-crown-debug-apk` from the successful Actions run.
+
+## Animated battle assets and validation
+
+Living battle troops now use the rigged GLB library through `GlbSkeletalRuntime`; role/culture models are loaded lazily and instanced. The renderer uses idle clips while paused/deploying and walk/gallop clips during battle. See `SKELETAL_RUNTIME_IMPLEMENTATION.txt` for limitations and tuning notes.
+
+Run `python3 tools/validate_glb_assets.py` to validate the character/horse GLB skin attributes, joint indices, normalized weights, animation targets and clip structure. GitHub Actions runs this validation before Gradle tests and APK assembly.

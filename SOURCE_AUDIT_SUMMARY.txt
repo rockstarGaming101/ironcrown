@@ -1,0 +1,31 @@
+SOURCE AUDIT — ORIGINAL IRON CROWN PROJECT
+
+Inspected source modules (names from the supplied project):
+- CampaignEngine, BattleEngine, DiplomacyEngine, EconomyEngine
+- BannerlordProgressionEngine, LegacyAndPoliticsEngine
+- QuestAndStoryEngine, SmithingEngine, WorkshopAndCaravanEngine
+- CommanderAndPrisonerEngine
+- CampaignRepository and CampaignDatabase
+- CampaignMapScreen, BattleScreen, SettlementScreen, TitleAndCreationScreen
+- BannerlordCreationScreen, BannerlordHeroSheet, PartyAndClanScreen
+- FamilyAndNoblesUi, DiplomacyTab, StoryAndQuestsUi
+- SmithyAndWorkshopUi, ProfessionsMinigamesScreen, TournamentScreen
+- EncyclopediaScreen, NpcConversationUi, CommandersAndPrisonersUi
+- Battle3DRenderer, CampaignMap3DRenderer, MedievalModelLibrary,
+  MedievalShaders, PbrMaterialBank and ProceduralSculptor
+
+This confirms the original source has broad systems coverage. It does not establish that
+every feature is complete or bug-free. This revision does not claim a completed audit of
+all state transitions or a completed end-to-end gameplay test suite.
+
+Major implementation finding:
+Battle3DRenderer uses many preallocated instanced procedural batches for horses, armor,
+weapons, shields, vegetation, siege structures and effects. MedievalModelLibrary and
+PbrMaterialBank supply the existing renderer's procedural mesh/material path. A real GLB
+pipeline must be integrated into this architecture, including GPU skinning and animation;
+adding GLB files to assets alone cannot change what is drawn.
+
+Build verification:
+Not run successfully in this environment. The project uses Gradle wrapper and requires
+its configured Gradle distribution and Android SDK. Do not represent this ZIP as a tested
+APK build.

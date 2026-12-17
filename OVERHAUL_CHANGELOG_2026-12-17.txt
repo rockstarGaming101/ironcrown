@@ -1,0 +1,70 @@
+IRON CROWN — VISUAL OVERHAUL CHANGELOG
+=====================================
+
+This archive is a source-project replacement for the user's GitHub repository.
+It is not a claim that the full Bannerlord-scale rebuild is complete.
+
+Implemented in this revision
+-----------------------------
+1. Replaced the existing campaign hero/title art resource with a newly generated,
+   high-detail Calradia-style campaign world panorama. Existing resource IDs were
+   retained so all current references resolve without source breakage.
+2. Replaced the siege briefing art resource with newly generated siege artwork.
+3. Generated eight separate, optimized medieval character portraits from the
+   original eight-character portrait sheet. Culture portrait routing now uses
+   dedicated Vlandian and Battania portrait resources instead of reusing unrelated
+   title/hero art. Existing resource IDs for Empire, Sturgia, Khuzait, Aserai and
+   female NPC portraits remain stable.
+4. Added a separate campaign atlas preview image resource.
+5. Kept the original campaign, battle, diplomacy, economy, quest, progression,
+   clan, family, politics, smithing and workshop Kotlin systems intact.
+6. Added a repository-ready GitHub Actions workflow that runs unit tests before
+   assembling the debug APK and uploads the APK as an Actions artifact.
+7. The 227-model GLB asset library and existing GLB static-mesh importer from the
+   preceding source revision are retained in app/src/main/assets.
+
+What this does NOT yet complete
+-------------------------------
+- The new 3D troop GLBs are not yet the universal replacement for all live battle
+  character meshes. The current battle renderer still has its procedural rigged
+  character path. GLB static loading is not skeletal-animation playback.
+- The complete UI is not yet redesigned screen-by-screen; several old settlement,
+  tournament, tavern and interface illustrations remain.
+- All procedural settlement/building/environment models have not yet been swapped
+  to GLB assets in the live campaign and battle renderers.
+- The entire gameplay logic audit and repairs are not complete.
+- No APK build or device performance test is claimed in this environment.
+
+Build verification
+------------------
+The Gradle wrapper test task was attempted. It stopped before Gradle configuration
+because the environment could not resolve services.gradle.org to download the
+Gradle 9.3.1 distribution (UnknownHostException). GitHub Actions is configured to
+perform the actual build in a network-enabled runner.
+
+Upload
+------
+Extract this ZIP and replace the repository contents, including the hidden
+.github directory. Commit/push to main or manually run Actions > Build Iron Crown
+APK > Run workflow. Download iron-crown-debug-apk from the successful run.
+
+Second implementation increment
+--------------------------------
+- Static GLB importer now applies glTF node hierarchy transforms.
+- Missing vertex normals are generated from triangle geometry.
+- Campaign town/castle/village instances switched to authored GLB models with
+  procedural fallbacks.
+- Siege walls, watchtowers, gatehouse, siege towers and battering ram switched
+  to authored GLB models with procedural fallbacks.
+- Campaign, siege briefing and tavern hall art refreshed and compressed for mobile.
+- Daily economy random rolls are deterministic by day and settlement; regression
+  coverage added.
+- Full limitations and verification state documented in
+  OVERHAUL_PROGRESS_REPORT.txt.
+
+Additional revision — animated troop runtime
+- Added GlbSkeletalRuntime with GLB skin/animation parsing, quaternion interpolation and CPU vertex skinning.
+- Connected culture/role troop meshes and horse animation to the live battle renderer using instanced draw batches.
+- Added lazy model loading, failure caching, per-frame scratch-buffer reuse and active-type-only animation updates.
+- Replaced title and battle briefing artwork and added a tavern interior visual to the bartender minigame.
+- Added structural GLB validation to the GitHub Actions pipeline.

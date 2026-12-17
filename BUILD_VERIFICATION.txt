@@ -1,0 +1,13 @@
+BUILD / VALIDATION STATUS — 2026-12-17
+
+Passed locally:
+- ZIP integrity test.
+- tools/validate_glb_assets.py: 181/181 animated character and horse GLBs passed.
+- 3,662 skinned primitives checked; 3,032 animation clips checked; skin weights normalized and joint indices in range.
+- GlbSkeletalRuntime.kt passed a Kotlin syntax/type pass against local Android/OpenGL/JSON API stubs.
+
+Not verified locally:
+- Full Android Gradle compile, unit tests and APK assembly. Gradle 9.3.1 distribution was not available to this environment.
+- Visual correctness, frame rate, thermals and memory on a physical Android device.
+
+GitHub Actions is configured to run GLB validation, `testDebugUnitTest`, and `:app:assembleDebug`, then upload the debug APK artifact. Treat the first Actions run as the authoritative Android build check.

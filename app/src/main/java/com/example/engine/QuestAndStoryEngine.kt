@@ -98,8 +98,11 @@ object QuestAndStoryEngine {
         val armyCount = CampaignEngine.totalHealthySize(state.playerTroops)
         val favoredNobles = state.nobles.count { it.alive && it.favorWithPlayer >= 15 }
         val myFac = state.factions.firstOrNull { it.id == state.clan.allegianceFactionId }
-        val factionMajorFiefs = if (myFac != null) {
-            state.settlements.count { it.factionId == myFac.id && it.type != SettlementType.VILLAGE }
+        val realmGroupIds = if (myFac != null) {
+            setOf(myFac.id) + state.factions.filter { it.vassalOfFactionId == myFac.id }.map { it.id }
+        } else emptySet()
+        val factionMajorFiefs = if (realmGroupIds.isNotEmpty()) {
+            state.settlements.count { it.factionId in realmGroupIds && it.type != SettlementType.VILLAGE }
         } else 0
         val completedCh = st.completedChapters.toMutableSet()
 
@@ -402,6 +405,37 @@ object QuestAndStoryEngine {
                 )
             )
         }
+    }
+
+    fun tavernKeeperForTown(settlement: Settlement): SettlementNotable {
+        val keeperNames = mapOf(
+            CultureId.EMPIRE to listOf("Constans", "Theophanes", "Eudoxia", "Stephanos"),
+            CultureId.VLANDIR to listOf("Bram", "Gaston", "Odette", "Hector"),
+            CultureId.STYRGJA to listOf("Rolf", "Snorri", "Hilda", "Torben"),
+            CultureId.BATTANIA to listOf("Donal", "Finbar", "Maeve", "Cathal"),
+            CultureId.KHUZAAR to listOf("Temujin", "Noyan", "Altun", "Erdene"),
+            CultureId.ASARAI to listOf("Idris", "Marwan", "Samira", "Jafar")
+        )
+        val seed = kotlin.math.abs(settlement.id.hashCode())
+        val pool = keeperNames[settlement.culture] ?: keeperNames.getValue(CultureId.EMPIRE)
+        val keeperName = pool[(seed + 3) % pool.size]
+        val rumor = when {
+            settlement.isUnderSiege -> "Ale casks run dry while siege horns blow outside the walls!"
+            settlement.tavernCompanionIds.isNotEmpty() -> "A scarred traveler sat by the hearth earlier—speak with them before they ride on."
+            settlement.prosperity >= 4200 -> "Caravanners spend freely tonight; bounty rumors travel fast down the bar."
+            else -> "Folks whisper of brigands along the trade road and nobles gathering in the Great Hall."
+        }
+        return SettlementNotable(
+            id = "tavern_${settlement.id}_keeper",
+            name = keeperName,
+            roleTitle = "Tavernkeeper",
+            factionTraitLabel = "Innkeeper • Well-Informed",
+            settlementId = settlement.id,
+            culture = settlement.culture,
+            isFemale = false,
+            greeting = "Pull up a bench in ${settlement.name}'s Tavern! $rumor Care for local work or road gossip?",
+            offeredQuests = listOf(QuestType.HUNT_BANDITS, QuestType.RESCUE_CAPTIVE, QuestType.DELIVER_GRAIN)
+        )
     }
 
     fun acceptQuestFromNotable(

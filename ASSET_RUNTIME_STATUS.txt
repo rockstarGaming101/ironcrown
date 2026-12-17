@@ -1,0 +1,37 @@
+IRON CROWN MOBILE REBUILD — ASSET RUNTIME STATUS
+
+This revision preserves the original Kotlin game source and its existing game systems.
+It adds the complete original GLB asset library under:
+  app/src/main/assets/iron_crown_models/
+
+It also replaces the existing referenced noble/NPC portrait drawables with a consistent
+new medieval character-art set, keeping their existing resource IDs so current Compose
+screens continue to resolve them without broad UI code changes.
+
+IMPORTANT RUNTIME LIMITATION:
+The existing battle renderer (Battle3DRenderer / MedievalModelLibrary) is an OpenGL ES
+instanced procedural renderer. The GLB files are packaged and catalogued, but they are
+not yet decoded into GPU meshes, skinned, animated, or drawn by that renderer. The
+campaign map and remaining screen backgrounds/icons also still contain legacy art.
+This archive is therefore an implementation increment, not a claim of a finished
+full-graphics replacement.
+
+GLB orientation and rigs:
+- Humanoid assets: Y-up, forward +Z, shared 20-joint skeleton.
+- Horse assets: source length axis +X; rotate root for a +Z-forward game convention.
+- Humanoid animation clips and equine clips are documented in the asset library.
+
+NEXT REQUIRED ENGINE WORK:
+1. Implement GLB 2.0 parsing (JSON chunk, BIN chunk, accessors, bufferViews, primitives,
+   materials, nodes, skins, inverse bind matrices and animation samplers).
+2. Add a bounded GPU mesh cache and context-loss-safe GL resource lifecycle.
+3. Implement four-weight skeletal skinning in GLES vertex shaders and animation sampling.
+4. Replace procedural troop/horse batches with culture/tier/role GLB instances; retain
+   procedural fallback for unsupported/low-memory devices.
+5. Replace campaign terrain/settlement art, all screen backdrops, portraits, item icons,
+   faction heraldry, battle VFX and settlement illustrations with coherent assets.
+6. Audit and test each campaign mechanic end-to-end; do not infer correctness from class
+   existence alone.
+7. Validate frame pacing, memory, thermal behavior and battery use on physical Android.
+
+No proprietary Mount & Blade assets are included. The art is original.

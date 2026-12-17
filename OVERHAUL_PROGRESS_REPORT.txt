@@ -1,0 +1,22 @@
+IRON CROWN — MOBILE OVERHAUL STATUS
+Revision: 2026-12-17
+
+Completed in this revision
+1. Added a GLB 2.0 skeletal runtime with joint hierarchy, inverse bind matrices, animation sampling, quaternion slerp and CPU skinning.
+2. Connected living battle troops to culture/role-specific animated GLB meshes in Battle3DRenderer.
+3. Added a separately animated warhorse mesh for mounted troops.
+4. Reused GPU buffers and CPU scratch arrays; only active troop model types are updated each frame.
+5. Kept procedural articulated fallback for missing assets and the existing death-collapse rendering path.
+6. Replaced title-screen panorama and pre-battle briefing artwork; added tavern interior art to the bartender minigame.
+7. Added tools/validate_glb_assets.py and made GitHub Actions run it before Gradle tests/build.
+8. Validated 181 character/horse GLBs, 3,662 skinned primitives and 3,032 animation clips. All passed structural validation.
+
+Not claimed complete
+- Per-soldier attack/block/death animation selection and phase variation.
+- Full texture/material binding for all GLB PBR maps.
+- Final mounted rider alignment and battle visual QA on Android hardware.
+- Full redesign of every UI screen.
+- Comprehensive gameplay logic audit and repair across all systems.
+- Successful APK build in this environment; Gradle distribution access is not available here.
+
+The original campaign/gameplay systems and existing tests are retained. GitHub Actions is configured to run the asset validator, unit tests and debug APK build.

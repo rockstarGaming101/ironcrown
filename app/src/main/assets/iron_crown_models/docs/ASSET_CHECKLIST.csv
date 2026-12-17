@@ -1,0 +1,7 @@
+category,asset_group,phase1_status,next_work
+characters,eight culture heavy infantry,static prototype,rigging UVs PBR and troop variants
+horses,bay warhorse,static prototype,equine rig tack animations variants
+equipment,swords spear axe bow shield,static props,detail variants UVs wear maps
+buildings,village town keep tower smithy stable tavern,static modular prototypes,modular wall kits interiors collision LODs
+environment,tree rock stall crate,static props,biome variants LODs
+textures,material map sets,starter maps,UV assignment and authored detail

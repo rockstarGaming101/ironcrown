@@ -1,0 +1,53 @@
+IRON CROWN — ASSET LIBRARY INVENTORY
+====================================
+
+Total files (including this inventory and Hydrogen guide): 281
+GLB models: 227
+PNG texture files: 48
+
+Folder counts (before this inventory file):
+  buildings/ : 16 files
+  catalog/ : 1 files
+  characters/ : 176 files
+  docs/ : 3 files
+  environment/ : 11 files
+  equipment/ : 19 files
+  horses/ : 5 files
+  textures/ : 48 files
+
+Troop archetype matrix:
+  8 cultures x 7 roles x 3 tiers = 168 static archetype meshes
+  Cultures: vlandia, sturgia, aserai, battania, khuzait, northern_empire, southern_empire, western_empire
+  Roles: light_infantry, spearman, archer, crossbowman, cavalry, horse_archer, scout
+  Tiers: 2, 4, 6
+
+Important limitations:
+  * Character and horse models are static, not rigged or animated.
+  * Texture maps are starter maps; validate UVs and material assignment.
+  * No completed LOD set is claimed.
+  * No complete campaign map/settlement database is included.
+  * See HYDROGEN_IMPORT_INSTRUCTIONS.txt before integration.
+
+Detailed machine-readable inventory: catalog/asset_manifest.json
+
+Rigging and animation coverage (updated):
+  * 176 humanoid troop GLBs: 20-joint glTF skin, 12 clips each.
+  * 5 horse GLBs: 16-joint glTF skin, 4 clips each.
+  * Skinning is rigid per modular part (one influence per vertex), not smooth
+    multi-bone deformation. Refine weights for hero-quality animation.
+  * Rig definitions: rigs/humanoid_rig_definition.json and
+    rigs/equine_rig_definition.json.
+
+Final skinning/animation polish:
+  * Vertex skinning now supports up to four normalized joint influences per
+    vertex using distance-weighted blending.
+  * Added humanoid clips: sword_slash, overhead_strike, shield_bash, kneel,
+    recoil.
+  * Added horse clips: canter, rear, turn_left, turn_right.
+  * Automatic weights and base clips still require visual validation and
+    final hand polish in the target renderer.
+
+Skin-weight validation:
+  * All vertex weight vectors are normalized to a sum of 1.0.
+  * Zero-influence vertices use a safe single-joint fallback.
+  * Visual deformation review remains necessary in the target renderer.

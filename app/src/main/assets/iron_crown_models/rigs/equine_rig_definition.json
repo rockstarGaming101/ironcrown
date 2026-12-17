@@ -1,0 +1,170 @@
+{
+  "rig_id": "IronCrown_Equine_Rig_v1",
+  "format": "glTF 2.0 skin",
+  "bone_count": 16,
+  "bones": [
+    {
+      "name": "horse_root",
+      "parent": null,
+      "local_translation_m": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "pelvis",
+      "parent": 0,
+      "local_translation_m": [
+        -0.48,
+        0.95,
+        0
+      ]
+    },
+    {
+      "name": "spine",
+      "parent": 1,
+      "local_translation_m": [
+        0.48,
+        0.05,
+        0
+      ]
+    },
+    {
+      "name": "withers",
+      "parent": 2,
+      "local_translation_m": [
+        0.38,
+        0.1,
+        0
+      ]
+    },
+    {
+      "name": "neck",
+      "parent": 3,
+      "local_translation_m": [
+        0.38,
+        0.1,
+        0
+      ]
+    },
+    {
+      "name": "head",
+      "parent": 4,
+      "local_translation_m": [
+        0.35,
+        0.02,
+        0
+      ]
+    },
+    {
+      "name": "muzzle",
+      "parent": 5,
+      "local_translation_m": [
+        0.2,
+        -0.02,
+        0
+      ]
+    },
+    {
+      "name": "tail",
+      "parent": 1,
+      "local_translation_m": [
+        -0.55,
+        0.02,
+        0
+      ]
+    },
+    {
+      "name": "front_l_upper",
+      "parent": 3,
+      "local_translation_m": [
+        0.18,
+        -0.12,
+        -0.16
+      ]
+    },
+    {
+      "name": "front_l_lower",
+      "parent": 8,
+      "local_translation_m": [
+        0.02,
+        -0.4,
+        0
+      ]
+    },
+    {
+      "name": "front_r_upper",
+      "parent": 3,
+      "local_translation_m": [
+        0.18,
+        -0.12,
+        0.16
+      ]
+    },
+    {
+      "name": "front_r_lower",
+      "parent": 10,
+      "local_translation_m": [
+        0.02,
+        -0.4,
+        0
+      ]
+    },
+    {
+      "name": "rear_l_upper",
+      "parent": 1,
+      "local_translation_m": [
+        -0.1,
+        -0.12,
+        -0.16
+      ]
+    },
+    {
+      "name": "rear_l_lower",
+      "parent": 12,
+      "local_translation_m": [
+        -0.04,
+        -0.4,
+        0
+      ]
+    },
+    {
+      "name": "rear_r_upper",
+      "parent": 1,
+      "local_translation_m": [
+        -0.1,
+        -0.12,
+        0.16
+      ]
+    },
+    {
+      "name": "rear_r_lower",
+      "parent": 14,
+      "local_translation_m": [
+        -0.04,
+        -0.4,
+        0
+      ]
+    }
+  ],
+  "clips": {
+    "idle": "looping idle head/neck/tail motion",
+    "walk": "looping walk cycle",
+    "trot": "looping trot cycle",
+    "gallop": "looping gallop cycle"
+  },
+  "skinning": {
+    "method": "rigid per-part skin weights",
+    "influences_per_vertex": 1,
+    "weight": 1.0,
+    "note": "Each modular horse mesh part is rigidly attached to a joint. Refine weight painting at joints and check the horse's local forward axis before final gameplay use."
+  },
+  "coordinate_system": {
+    "units": "meters",
+    "up": "+Y",
+    "source_mesh_long_axis": "+X",
+    "engine_forward": "+Z",
+    "note": "Rotate the horse root by 90 degrees around Y if the engine requires +Z forward."
+  }
+}
