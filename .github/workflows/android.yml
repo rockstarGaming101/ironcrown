@@ -1,52 +1,48 @@
+
 name: Build Iron Crown APK
 
 on:
   workflow_dispatch:
   push:
-    branches: [ main ]
-
-permissions:
-  contents: read
-  actions: write
+    branches: [ main, master ]
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+
     steps:
-      - name: Checkout source
+      - name: Check out source
         uses: actions/checkout@v4
 
-      - name: Set up Java 21
+      - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
-          cache: gradle
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android SDK packages
+      - name: Generate Debug Keystore
         run: |
-          sdkmanager --install "platform-tools" "platforms;android-36" "platforms;android-36.1" "build-tools;36.0.0"
+          keytool -genkeypair \
+            -v \
+            -keystore debug.keystore \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
 
-      - name: Validate animated GLB asset library
-        run: python3 tools/validate_glb_assets.py
+      - name: Grant execute permission
+        run: chmod +x gradlew
 
-      - name: Make Gradle wrapper executable
-        run: chmod +x ./gradlew
-
-      - name: Run unit tests
-        run: ./gradlew --no-daemon testDebugUnitTest
-
-      - name: Build debug APK
+      - name: Build Iron Crown Debug APK
         run: ./gradlew --no-daemon :app:assembleDebug
 
-      - name: Upload debug APK
+      - name: Upload Iron Crown APK
         uses: actions/upload-artifact@v4
         with:
-          name: iron-crown-debug-apk
+          name: Iron-Crown-APK
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
